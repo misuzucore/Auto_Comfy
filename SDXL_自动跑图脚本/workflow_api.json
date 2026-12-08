@@ -1,0 +1,772 @@
+{
+ "1": {
+  "inputs": {
+   "ckpt_name": "waiNSFWIllustrious_v140.safetensors"
+  },
+  "class_type": "CheckpointLoaderSimple",
+  "_meta": {
+   "title": "01｜SDXL / Illustrious 模型",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.40"
+  }
+ },
+ "2": {
+  "inputs": {
+   "stop_at_clip_layer": -2,
+   "clip": [
+    "1",
+    1
+   ]
+  },
+  "class_type": "CLIPSetLastLayer",
+  "_meta": {
+   "title": "CLIP 跳层｜保留 -2",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.40"
+  }
+ },
+ "3": {
+  "inputs": {
+   "text": [
+    "38",
+    0
+   ],
+   "clip": [
+    "17",
+    1
+   ]
+  },
+  "class_type": "CLIPTextEncode",
+  "_meta": {
+   "title": "正面条件｜完整文本统一编码",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.40"
+  }
+ },
+ "4": {
+  "inputs": {
+   "text": [
+    "32",
+    0
+   ],
+   "clip": [
+    "17",
+    1
+   ]
+  },
+  "class_type": "CLIPTextEncode",
+  "_meta": {
+   "title": "负面条件｜统一编码",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.40"
+  }
+ },
+ "5": {
+  "inputs": {
+   "seed": 1099214935883888,
+   "steps": 28,
+   "cfg": 5.2,
+   "sampler_name": "euler_ancestral",
+   "scheduler": "karras",
+   "denoise": 1,
+   "model": [
+    "17",
+    0
+   ],
+   "positive": [
+    "3",
+    0
+   ],
+   "negative": [
+    "4",
+    0
+   ],
+   "latent_image": [
+    "6",
+    0
+   ]
+  },
+  "class_type": "KSampler",
+  "_meta": {
+   "title": "第 1 次采样｜基础出图",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.40"
+  }
+ },
+ "6": {
+  "inputs": {
+   "width": 1024,
+   "height": 1536,
+   "batch_size": 1
+  },
+  "class_type": "EmptyLatentImage",
+  "_meta": {
+   "title": "基础分辨率｜在这里改横 / 竖图",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.40"
+  }
+ },
+ "7": {
+  "inputs": {
+   "samples": [
+    "5",
+    0
+   ],
+   "vae": [
+    "1",
+    2
+   ]
+  },
+  "class_type": "VAEDecode",
+  "_meta": {
+   "title": "基础图解码",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.40"
+  }
+ },
+ "11": {
+  "inputs": {
+   "model_name": "RealESRGAN_x4plus_anime_6B.pth"
+  },
+  "class_type": "UpscaleModelLoader",
+  "_meta": {
+   "title": "末端超分模型｜沿用 RealESRGAN x4",
+   "cnr_id": "comfy-core",
+   "ver": "0.9.2"
+  }
+ },
+ "12": {
+  "inputs": {
+   "upscale_model": [
+    "11",
+    0
+   ],
+   "image": [
+    "47",
+    0
+   ]
+  },
+  "class_type": "ImageUpscaleWithModel",
+  "_meta": {
+   "title": "末端超分｜模型放大 4 倍",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.40"
+  }
+ },
+ "15": {
+  "inputs": {
+   "upscale_method": "lanczos",
+   "scale_by": 0.5,
+   "image": [
+    "12",
+    0
+   ]
+  },
+  "class_type": "ImageScaleBy",
+  "_meta": {
+   "title": "最终尺寸｜Lanczos ×0.5（末端净 2 倍）",
+   "cnr_id": "comfy-core",
+   "ver": "0.22.0"
+  }
+ },
+ "17": {
+  "inputs": {
+   "PowerLoraLoaderHeaderWidget": {
+    "type": "PowerLoraLoaderHeaderWidget"
+   },
+   "lora_1": {
+    "on": false,
+    "lora": "小春_小黑.safetensors",
+    "strength": 1
+   },
+   "lora_2": {
+    "on": false,
+    "lora": "Hanabishi Honoka_lokr0.1-000028.safetensors",
+    "strength": 1
+   },
+   "lora_3": {
+    "on": false,
+    "lora": "SDXL\\Yukimura Chieriv1.3-000032.safetensors",
+    "strength": 1
+   },
+   "lora_4": {
+    "on": true,
+    "lora": "小春_小白.safetensors",
+    "strength": 1
+   },
+   "➕ Add Lora": "",
+   "model": [
+    "1",
+    0
+   ],
+   "clip": [
+    "2",
+    0
+   ]
+  },
+  "class_type": "Power Lora Loader (rgthree)",
+  "_meta": {
+   "title": "LoRA｜沿用原配置",
+   "cnr_id": "rgthree-comfy",
+   "ver": "738105af5fb14e96fbecaf406dc356e284797e8c"
+  }
+ },
+ "18": {
+  "inputs": {
+   "guide_size": 768,
+   "guide_size_for": true,
+   "max_size": 1024,
+   "seed": 59913334866996,
+   "steps": 20,
+   "cfg": 5.2,
+   "sampler_name": "euler_ancestral",
+   "scheduler": "karras",
+   "denoise": 0.32,
+   "feather": 16,
+   "noise_mask": true,
+   "force_inpaint": true,
+   "bbox_threshold": 0.45,
+   "bbox_dilation": 12,
+   "bbox_crop_factor": 2.2,
+   "sam_detection_hint": "center-1",
+   "sam_dilation": 0,
+   "sam_threshold": 0.93,
+   "sam_bbox_expansion": 0,
+   "sam_mask_hint_threshold": 0.7,
+   "sam_mask_hint_use_negative": "False",
+   "drop_size": 10,
+   "wildcard": "",
+   "cycle": 1,
+   "inpaint_model": false,
+   "noise_mask_feather": 20,
+   "tiled_encode": false,
+   "tiled_decode": false,
+   "image": [
+    "44",
+    0
+   ],
+   "model": [
+    "17",
+    0
+   ],
+   "clip": [
+    "17",
+    1
+   ],
+   "vae": [
+    "1",
+    2
+   ],
+   "positive": [
+    "40",
+    0
+   ],
+   "negative": [
+    "4",
+    0
+   ],
+   "bbox_detector": [
+    "19",
+    0
+   ]
+  },
+  "class_type": "FaceDetailer",
+  "_meta": {
+   "title": "面部 / 眼睛细化｜整脸重绘 0.32",
+   "cnr_id": "comfyui-impact-pack",
+   "ver": "429d0159ad429e64d2b3916e6e7be9c22d025c3c"
+  }
+ },
+ "19": {
+  "inputs": {
+   "model_name": "bbox/face_yolov9c.pt"
+  },
+  "class_type": "UltralyticsDetectorProvider",
+  "_meta": {
+   "title": "面部检测｜沿用 face_yolov9c",
+   "cnr_id": "comfyui-impact-subpack",
+   "ver": "50c7b71a6a224734cc9b21963c6d1926816a97f1"
+  }
+ },
+ "22": {
+  "inputs": {
+   "images": [
+    "7",
+    0
+   ]
+  },
+  "class_type": "PreviewImage",
+  "_meta": {
+   "title": "预览 ①｜基础图",
+   "cnr_id": "comfy-core",
+   "ver": "0.22.0"
+  }
+ },
+ "26": {
+  "inputs": {
+   "value": "very awa, (masterpiece), best quality, newest, very aesthetic, highres, absurdres,\n"
+  },
+  "class_type": "PrimitiveStringMultiline",
+  "_meta": {
+   "title": "正面 ①｜质量词",
+   "cnr_id": "comfy-core",
+   "ver": "0.22.0"
+  }
+ },
+ "27": {
+  "inputs": {
+   "value": "shirobana, white hair,ahoge, purple eyes,loli,detailed eyes,\n"
+  },
+  "class_type": "PrimitiveStringMultiline",
+  "_meta": {
+   "title": "正面 ②｜人物特征",
+   "cnr_id": "comfy-core",
+   "ver": "0.22.0"
+  }
+ },
+ "28": {
+  "inputs": {
+   "value": "hair ornament, gloves, dress, hat, bow, ribbon, hair ribbon, hair bow, pantyhose, frills, shoes, sleeveless, elbow gloves, white gloves, white dress, white headwear, white footwear, sleeveless dress, frilled dress, white bow, pink bow, white pantyhose, top hat, mini hat, tilted headwear, mini top hat, high heels,"
+  },
+  "class_type": "PrimitiveStringMultiline",
+  "_meta": {
+   "title": "正面 ③｜人物服饰",
+   "cnr_id": "comfy-core",
+   "ver": "0.22.0"
+  }
+ },
+ "29": {
+  "inputs": {
+   "value": "1boy, 1girl, against wall, arm support, blush, bouncing breasts, eye contact, hetero, leg grab, leg lift, looking at another, nude, wall, standing on one leg, standing sex, vaginal"
+  },
+  "class_type": "PrimitiveStringMultiline",
+  "_meta": {
+   "title": "正面 ④｜人物动作 / 表情",
+   "cnr_id": "comfy-core",
+   "ver": "0.22.0"
+  }
+ },
+ "30": {
+  "inputs": {
+   "value": ""
+  },
+  "class_type": "PrimitiveStringMultiline",
+  "_meta": {
+   "title": "正面 ⑤｜场景 / 构图 / 光线",
+   "cnr_id": "comfy-core",
+   "ver": "0.22.0"
+  }
+ },
+ "31": {
+  "inputs": {
+   "value": "uncensored,medium breasts,"
+  },
+  "class_type": "PrimitiveStringMultiline",
+  "_meta": {
+   "title": "正面 ⑥｜其他补充词",
+   "cnr_id": "comfy-core",
+   "ver": "0.22.0"
+  }
+ },
+ "32": {
+  "inputs": {
+   "value": "lowres,bad anatomy,bad hands,text,error,missing fingers,extra digit,fewer digits,cropped,worst quality,low quality,normal quality,medium quality,jpeg artifacts,signature,watermark,username,blurry,artist name,censored,facepaint,too many fingers,(((mosaic))),((thighhighs)),"
+  },
+  "class_type": "PrimitiveStringMultiline",
+  "_meta": {
+   "title": "负面提示词｜所有阶段共用",
+   "cnr_id": "comfy-core",
+   "ver": "0.22.0"
+  }
+ },
+ "33": {
+  "inputs": {
+   "value": "detailed face, detailed eyes, detailed iris, well-defined pupils"
+  },
+  "class_type": "PrimitiveStringMultiline",
+  "_meta": {
+   "title": "面部 / 眼睛细化｜补充词（仅用于细化）",
+   "cnr_id": "comfy-core",
+   "ver": "0.22.0"
+  }
+ },
+ "34": {
+  "inputs": {
+   "string_a": [
+    "26",
+    0
+   ],
+   "string_b": [
+    "27",
+    0
+   ],
+   "delimiter": ",\n"
+  },
+  "class_type": "StringConcatenate",
+  "_meta": {
+   "title": "拼接 ①｜质量 + 人物",
+   "cnr_id": "comfy-core",
+   "ver": "0.22.0"
+  }
+ },
+ "35": {
+  "inputs": {
+   "string_a": [
+    "34",
+    0
+   ],
+   "string_b": [
+    "28",
+    0
+   ],
+   "delimiter": ",\n"
+  },
+  "class_type": "StringConcatenate",
+  "_meta": {
+   "title": "拼接 ②｜加入服饰",
+   "cnr_id": "comfy-core",
+   "ver": "0.22.0"
+  }
+ },
+ "36": {
+  "inputs": {
+   "string_a": [
+    "35",
+    0
+   ],
+   "string_b": [
+    "29",
+    0
+   ],
+   "delimiter": ",\n"
+  },
+  "class_type": "StringConcatenate",
+  "_meta": {
+   "title": "拼接 ③｜加入动作",
+   "cnr_id": "comfy-core",
+   "ver": "0.22.0"
+  }
+ },
+ "37": {
+  "inputs": {
+   "string_a": [
+    "36",
+    0
+   ],
+   "string_b": [
+    "30",
+    0
+   ],
+   "delimiter": ",\n"
+  },
+  "class_type": "StringConcatenate",
+  "_meta": {
+   "title": "拼接 ④｜加入场景",
+   "cnr_id": "comfy-core",
+   "ver": "0.22.0"
+  }
+ },
+ "38": {
+  "inputs": {
+   "string_a": [
+    "37",
+    0
+   ],
+   "string_b": [
+    "31",
+    0
+   ],
+   "delimiter": ",\n"
+  },
+  "class_type": "StringConcatenate",
+  "_meta": {
+   "title": "拼接 ⑤｜加入补充词",
+   "cnr_id": "comfy-core",
+   "ver": "0.22.0"
+  }
+ },
+ "39": {
+  "inputs": {
+   "string_a": [
+    "34",
+    0
+   ],
+   "string_b": [
+    "33",
+    0
+   ],
+   "delimiter": ",\n"
+  },
+  "class_type": "StringConcatenate",
+  "_meta": {
+   "title": "细化专用｜质量 + 人物 + 细化词",
+   "cnr_id": "comfy-core",
+   "ver": "0.22.0"
+  }
+ },
+ "40": {
+  "inputs": {
+   "text": [
+    "39",
+    0
+   ],
+   "clip": [
+    "17",
+    1
+   ]
+  },
+  "class_type": "CLIPTextEncode",
+  "_meta": {
+   "title": "细化正面条件｜人物特征 + 眼睛细节",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.40"
+  }
+ },
+ "41": {
+  "inputs": {
+   "upscale_method": "lanczos",
+   "scale_by": 1.25,
+   "image": [
+    "7",
+    0
+   ]
+  },
+  "class_type": "ImageScaleBy",
+  "_meta": {
+   "title": "高清修复 ①｜按宽高各放大 1.25 倍",
+   "cnr_id": "comfy-core",
+   "ver": "0.22.0"
+  }
+ },
+ "42": {
+  "inputs": {
+   "pixels": [
+    "41",
+    0
+   ],
+   "vae": [
+    "1",
+    2
+   ]
+  },
+  "class_type": "VAEEncode",
+  "_meta": {
+   "title": "高清修复 ②｜重新编码",
+   "cnr_id": "comfy-core",
+   "ver": "0.22.0"
+  }
+ },
+ "43": {
+  "inputs": {
+   "seed": 240541150605414,
+   "steps": 20,
+   "cfg": 5.2,
+   "sampler_name": "euler_ancestral",
+   "scheduler": "karras",
+   "denoise": 0.28,
+   "model": [
+    "17",
+    0
+   ],
+   "positive": [
+    "3",
+    0
+   ],
+   "negative": [
+    "4",
+    0
+   ],
+   "latent_image": [
+    "42",
+    0
+   ]
+  },
+  "class_type": "KSampler",
+  "_meta": {
+   "title": "高清修复 ③｜二次采样 / denoise 0.28",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.40"
+  }
+ },
+ "44": {
+  "inputs": {
+   "samples": [
+    "43",
+    0
+   ],
+   "vae": [
+    "1",
+    2
+   ]
+  },
+  "class_type": "VAEDecode",
+  "_meta": {
+   "title": "高清修复 ④｜解码到 1.25 倍图像",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.40"
+  }
+ },
+ "45": {
+  "inputs": {
+   "images": [
+    "44",
+    0
+   ]
+  },
+  "class_type": "PreviewImage",
+  "_meta": {
+   "title": "预览 ②｜1.25 倍高清修复后",
+   "cnr_id": "comfy-core",
+   "ver": "0.22.0"
+  }
+ },
+ "46": {
+  "inputs": {
+   "model_name": "bbox/Eyes.pt"
+  },
+  "class_type": "UltralyticsDetectorProvider",
+  "_meta": {
+   "title": "可选｜眼睛检测器（需安装 Eyes.pt）",
+   "cnr_id": "comfyui-impact-subpack",
+   "ver": "50c7b71a6a224734cc9b21963c6d1926816a97f1"
+  }
+ },
+ "47": {
+  "inputs": {
+   "guide_size": 384,
+   "guide_size_for": true,
+   "max_size": 768,
+   "seed": 59913334866996,
+   "steps": 16,
+   "cfg": 4.5,
+   "sampler_name": "euler_ancestral",
+   "scheduler": "karras",
+   "denoise": 0.22,
+   "feather": 8,
+   "noise_mask": true,
+   "force_inpaint": true,
+   "bbox_threshold": 0.3,
+   "bbox_dilation": 4,
+   "bbox_crop_factor": 3,
+   "sam_detection_hint": "center-1",
+   "sam_dilation": 0,
+   "sam_threshold": 0.93,
+   "sam_bbox_expansion": 0,
+   "sam_mask_hint_threshold": 0.7,
+   "sam_mask_hint_use_negative": "False",
+   "drop_size": 2,
+   "wildcard": "",
+   "cycle": 1,
+   "inpaint_model": false,
+   "noise_mask_feather": 12,
+   "tiled_encode": false,
+   "tiled_decode": false,
+   "image": [
+    "18",
+    0
+   ],
+   "model": [
+    "17",
+    0
+   ],
+   "clip": [
+    "17",
+    1
+   ],
+   "vae": [
+    "1",
+    2
+   ],
+   "positive": [
+    "40",
+    0
+   ],
+   "negative": [
+    "4",
+    0
+   ],
+   "bbox_detector": [
+    "46",
+    0
+   ]
+  },
+  "class_type": "FaceDetailer",
+  "_meta": {
+   "title": "可选｜独立眼睛细化（默认旁路）",
+   "cnr_id": "comfyui-impact-pack",
+   "ver": "429d0159ad429e64d2b3916e6e7be9c22d025c3c"
+  }
+ },
+ "48": {
+  "inputs": {
+   "images": [
+    "18",
+    1
+   ]
+  },
+  "class_type": "PreviewImage",
+  "_meta": {
+   "title": "预览 ③｜面部局部修复结果",
+   "cnr_id": "comfy-core",
+   "ver": "0.22.0"
+  }
+ },
+ "49": {
+  "inputs": {
+   "images": [
+    "47",
+    0
+   ]
+  },
+  "class_type": "PreviewImage",
+  "_meta": {
+   "title": "预览 ④｜细化完成 / 末端超分前",
+   "cnr_id": "comfy-core",
+   "ver": "0.22.0"
+  }
+ },
+ "55": {
+  "inputs": {
+   "output_path": "_Share_",
+   "filename_prefix": "ComfyUI_Share",
+   "filename_delimiter": "_",
+   "filename_number_padding": 4,
+   "filename_number_start": "true",
+   "extension": "png",
+   "dpi": 600,
+   "quality": 100,
+   "optimize_image": "false",
+   "lossless_webp": "false",
+   "overwrite_mode": "false",
+   "show_history": "false",
+   "show_history_by_prefix": "true",
+   "embed_workflow": "false",
+   "show_previews": "true",
+   "images": [
+    "15",
+    0
+   ]
+  },
+  "class_type": "Image Save",
+  "_meta": {
+   "title": "Image Save",
+   "cnr_id": "was-node-suite-comfyui",
+   "ver": "ea935d1044ae5a26efa54ebeb18fe9020af49a45"
+  }
+ },
+ "56": {
+  "inputs": {
+   "filename_prefix": "ComfyUI",
+   "images": [
+    "55",
+    0
+   ]
+  },
+  "class_type": "SaveImage",
+  "_meta": {
+   "title": "保存图像",
+   "cnr_id": "comfy-core",
+   "ver": "0.28.0"
+  }
+ }
+}

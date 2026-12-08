@@ -1,0 +1,994 @@
+{
+ "1": {
+  "class_type": "UNETLoader",
+  "inputs": {
+   "unet_name": "anima-base-v1.0.safetensors",
+   "weight_dtype": "default"
+  },
+  "_meta": {
+   "title": "01｜ANIMA 主模型"
+  }
+ },
+ "2": {
+  "class_type": "CLIPLoader",
+  "inputs": {
+   "clip_name": "qwen_3_06b_base.safetensors",
+   "type": "stable_diffusion",
+   "device": "default"
+  },
+  "_meta": {
+   "title": "Qwen3 文本编码器｜沿用原配置"
+  }
+ },
+ "3": {
+  "class_type": "VAELoader",
+  "inputs": {
+   "vae_name": "qwen_image_vae.safetensors"
+  },
+  "_meta": {
+   "title": "Qwen Image VAE｜全流程共用"
+  }
+ },
+ "43": {
+  "class_type": "Seed (rgthree)",
+  "inputs": {
+   "seed": -1
+  },
+  "_meta": {
+   "title": "全流程共用种子｜-1 每次随机"
+  }
+ },
+ "47": {
+  "class_type": "Power Lora Loader (rgthree)",
+  "inputs": {
+   "model": [
+    "1",
+    0
+   ],
+   "clip": [
+    "2",
+    0
+   ],
+   "lora_1": {
+    "on": false,
+    "lora": "anima\\4x2style_v2_epoch32.safetensors",
+    "strength": 0.3,
+    "strengthTwo": null
+   },
+   "lora_2": {
+    "on": false,
+    "lora": "anima\\anima_kazutake_epoch70.safetensors",
+    "strength": 0.7,
+    "strengthTwo": null
+   },
+   "lora_3": {
+    "on": false,
+    "lora": "anima\\anima_nyahu.safetensors",
+    "strength": 0.5,
+    "strengthTwo": null
+   },
+   "lora_4": {
+    "on": false,
+    "lora": "Anima\\七国小都音.safetensors",
+    "strength": 0.3,
+    "strengthTwo": null
+   },
+   "lora_5": {
+    "on": false,
+    "lora": "Anima\\星咏真白.safetensors",
+    "strength": 1,
+    "strengthTwo": null
+   },
+   "lora_6": {
+    "on": false,
+    "lora": "Anima\\MEA_ver2.0.safetensors",
+    "strength": 1,
+    "strengthTwo": null
+   },
+   "lora_7": {
+    "on": false,
+    "lora": "Anima\\Kazamata Neri_anima_v1-000030.safetensors",
+    "strength": 1,
+    "strengthTwo": null
+   },
+   "lora_8": {
+    "on": false,
+    "lora": "Anima\\renchar_next_kohya_v1.safetensors",
+    "strength": 1,
+    "strengthTwo": null
+   },
+   "lora_9": {
+    "on": false,
+    "lora": "Anima\\renchar_next_kohya_v2-step00001200.safetensors",
+    "strength": 1,
+    "strengthTwo": null
+   },
+   "lora_10": {
+    "on": false,
+    "lora": "Anima\\renchar_next_kohya_v3_retry1-step00001200.safetensors",
+    "strength": 1,
+    "strengthTwo": null
+   },
+   "lora_11": {
+    "on": false,
+    "lora": "Anima\\renchar_next_kohya_v4-step00000800.safetensors",
+    "strength": 0.8,
+    "strengthTwo": null
+   },
+   "lora_12": {
+    "on": false,
+    "lora": "Anima\\honoka_next_kohya_v1.safetensors",
+    "strength": 1,
+    "strengthTwo": null
+   },
+   "lora_13": {
+    "on": false,
+    "lora": "Anima\\Hanabishi_Honoka_ver2-step00000400.safetensors",
+    "strength": 1,
+    "strengthTwo": null
+   },
+   "lora_14": {
+    "on": false,
+    "lora": "Anima\\Hanabishi_Honoka_ver2.safetensors",
+    "strength": 1,
+    "strengthTwo": null
+   },
+   "lora_15": {
+    "on": false,
+    "lora": "Anima\\Hanabishi_Honoka_ver2-step00000600.safetensors",
+    "strength": 1,
+    "strengthTwo": null
+   },
+   "lora_16": {
+    "on": false,
+    "lora": "Anima\\Hanabishi_Honoka_ver2-step00000200.safetensors",
+    "strength": 1,
+    "strengthTwo": null
+   },
+   "lora_17": {
+    "on": true,
+    "lora": "Anima\\Hanabishi_Honoka_ver3-step00000600.safetensors",
+    "strength": 1,
+    "strengthTwo": null
+   }
+  },
+  "_meta": {
+   "title": "ANIMA LoRA｜保留原条目及开关"
+  }
+ },
+ "100": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "uncensored,medium breasts,"
+  },
+  "_meta": {
+   "title": "提示词 1｜质量词"
+  }
+ },
+ "101": {
+  "class_type": "Switch string [Crystools]",
+  "inputs": {
+   "on_true": [
+    "100",
+    0
+   ],
+   "on_false": "",
+   "boolean": true
+  },
+  "_meta": {
+   "title": "质量词 开关｜true 启用"
+  }
+ },
+ "102": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "nanakuni kotone, blue hair, heterochromia, blue eyes, purple eyes, ahoge, bow, hair bow, ribbon, short hair with long locks, hair ribbon, hair ornament, plaid bow"
+  },
+  "_meta": {
+   "title": "提示词 2｜人物 / 原始正向"
+  }
+ },
+ "103": {
+  "class_type": "Switch string [Crystools]",
+  "inputs": {
+   "on_true": [
+    "102",
+    0
+   ],
+   "on_false": "",
+   "boolean": true
+  },
+  "_meta": {
+   "title": "人物 / 原始正向 开关｜true 启用"
+  }
+ },
+ "104": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "kotone casual, dress, bare shoulders, collarbone, sleeveless, spaghetti strap, strap slip, blue bow, blue ribbon"
+  },
+  "_meta": {
+   "title": "提示词 3｜服装"
+  }
+ },
+ "105": {
+  "class_type": "Switch string [Crystools]",
+  "inputs": {
+   "on_true": [
+    "104",
+    0
+   ],
+   "on_false": "",
+   "boolean": true
+  },
+  "_meta": {
+   "title": "服装 开关｜true 启用"
+  }
+ },
+ "106": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": "1girl, 1boy, spread legs, reverse suspended congress, full nelson, carrying, leg grab, open mouth, spread pussy, sex from behind, vaginal"
+  },
+  "_meta": {
+   "title": "提示词 4｜动作 / 姿势"
+  }
+ },
+ "107": {
+  "class_type": "Switch string [Crystools]",
+  "inputs": {
+   "on_true": [
+    "106",
+    0
+   ],
+   "on_false": "",
+   "boolean": true
+  },
+  "_meta": {
+   "title": "动作 / 姿势 开关｜true 启用"
+  }
+ },
+ "108": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": ""
+  },
+  "_meta": {
+   "title": "提示词 5｜场景 / 光照"
+  }
+ },
+ "109": {
+  "class_type": "Switch string [Crystools]",
+  "inputs": {
+   "on_true": [
+    "108",
+    0
+   ],
+   "on_false": "",
+   "boolean": false
+  },
+  "_meta": {
+   "title": "场景 / 光照 开关｜true 启用"
+  }
+ },
+ "110": {
+  "class_type": "PrimitiveStringMultiline",
+  "inputs": {
+   "value": ""
+  },
+  "_meta": {
+   "title": "提示词 6｜补充 / 画风"
+  }
+ },
+ "111": {
+  "class_type": "Switch string [Crystools]",
+  "inputs": {
+   "on_true": [
+    "110",
+    0
+   ],
+   "on_false": "",
+   "boolean": false
+  },
+  "_meta": {
+   "title": "补充 / 画风 开关｜true 启用"
+  }
+ },
+ "120": {
+  "class_type": "StringConcatenate",
+  "inputs": {
+   "string_a": [
+    "101",
+    0
+   ],
+   "string_b": [
+    "103",
+    0
+   ],
+   "delimiter": "\n"
+  },
+  "_meta": {
+   "title": "拼接 1｜自动汇总启用段"
+  }
+ },
+ "121": {
+  "class_type": "StringConcatenate",
+  "inputs": {
+   "string_a": [
+    "120",
+    0
+   ],
+   "string_b": [
+    "105",
+    0
+   ],
+   "delimiter": "\n"
+  },
+  "_meta": {
+   "title": "拼接 2｜自动汇总启用段"
+  }
+ },
+ "122": {
+  "class_type": "StringConcatenate",
+  "inputs": {
+   "string_a": [
+    "121",
+    0
+   ],
+   "string_b": [
+    "107",
+    0
+   ],
+   "delimiter": "\n"
+  },
+  "_meta": {
+   "title": "拼接 3｜自动汇总启用段"
+  }
+ },
+ "123": {
+  "class_type": "StringConcatenate",
+  "inputs": {
+   "string_a": [
+    "122",
+    0
+   ],
+   "string_b": [
+    "109",
+    0
+   ],
+   "delimiter": "\n"
+  },
+  "_meta": {
+   "title": "拼接 4｜自动汇总启用段"
+  }
+ },
+ "124": {
+  "class_type": "StringConcatenate",
+  "inputs": {
+   "string_a": [
+    "123",
+    0
+   ],
+   "string_b": [
+    "111",
+    0
+   ],
+   "delimiter": "\n"
+  },
+  "_meta": {
+   "title": "拼接 5｜自动汇总启用段"
+  }
+ },
+ "6": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "clip": [
+    "47",
+    1
+   ],
+   "text": [
+    "124",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "正向编码｜接六段提示词汇总"
+  }
+ },
+ "7": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "clip": [
+    "2",
+    0
+   ],
+   "text": "worst quality, low quality, score_1, score_2, score_3, jpeg artifacts, sepia, bad anatomy, extra limbs, deformed, watermark, text, signature, copyrights name, jpeg artifacts, scan artifacts, bad hands, missing fingers, extra digit, fewer digits, artistic error, ye-pop, fat face, deviantart, logo, patreon logo, censored, mosaic censoring, artifacts, extra arms, band hand, extra fingers, extra hands, star in eyes, text, yellow theme, yellow background"
+  },
+  "_meta": {
+   "title": "负向提示词｜保留原文"
+  }
+ },
+ "60": {
+  "class_type": "EmptyLatentImage",
+  "inputs": {
+   "width": 1024,
+   "height": 1536,
+   "batch_size": 1
+  },
+  "_meta": {
+   "title": "竖图预设｜1024 × 1536"
+  }
+ },
+ "45": {
+  "class_type": "EmptyLatentImage",
+  "inputs": {
+   "width": 1536,
+   "height": 1024,
+   "batch_size": 1
+  },
+  "_meta": {
+   "title": "横图预设｜1536 × 1024"
+  }
+ },
+ "46": {
+  "class_type": "Switch any [Crystools]",
+  "inputs": {
+   "on_true": [
+    "60",
+    0
+   ],
+   "on_false": [
+    "45",
+    0
+   ],
+   "boolean": true
+  },
+  "_meta": {
+   "title": "画幅切换｜true 竖图 / false 横图"
+  }
+ },
+ "42": {
+  "class_type": "KSampler",
+  "inputs": {
+   "model": [
+    "47",
+    0
+   ],
+   "positive": [
+    "6",
+    0
+   ],
+   "negative": [
+    "7",
+    0
+   ],
+   "latent_image": [
+    "46",
+    0
+   ],
+   "seed": [
+    "43",
+    0
+   ],
+   "steps": 41,
+   "cfg": 5,
+   "sampler_name": "euler_ancestral",
+   "scheduler": "simple",
+   "denoise": 1
+  },
+  "_meta": {
+   "title": "02｜基础采样｜保留原 41 步 / CFG 5"
+  }
+ },
+ "8": {
+  "class_type": "VAEDecodeTiled",
+  "inputs": {
+   "samples": [
+    "42",
+    0
+   ],
+   "vae": [
+    "3",
+    0
+   ],
+   "tile_size": 512,
+   "overlap": 64,
+   "temporal_size": 64,
+   "temporal_overlap": 8
+  },
+  "_meta": {
+   "title": "基础图解码｜分块 VAE"
+  }
+ },
+ "59": {
+  "class_type": "PreviewImage",
+  "inputs": {
+   "images": [
+    "8",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "基础图预览｜不触发关闭的修复分支"
+  }
+ },
+ "70": {
+  "class_type": "ImageScaleBy",
+  "inputs": {
+   "image": [
+    "8",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "scale_by": 1.25
+  },
+  "_meta": {
+   "title": "高清预放大｜1.25 倍 Lanczos"
+  }
+ },
+ "71": {
+  "class_type": "VAEEncodeTiled",
+  "inputs": {
+   "pixels": [
+    "70",
+    0
+   ],
+   "vae": [
+    "3",
+    0
+   ],
+   "tile_size": 512,
+   "overlap": 64,
+   "temporal_size": 64,
+   "temporal_overlap": 8
+  },
+  "_meta": {
+   "title": "高清编码｜分块 VAE"
+  }
+ },
+ "72": {
+  "class_type": "KSampler",
+  "inputs": {
+   "model": [
+    "47",
+    0
+   ],
+   "positive": [
+    "6",
+    0
+   ],
+   "negative": [
+    "7",
+    0
+   ],
+   "latent_image": [
+    "71",
+    0
+   ],
+   "seed": [
+    "43",
+    0
+   ],
+   "steps": 20,
+   "cfg": 5,
+   "sampler_name": "euler_ancestral",
+   "scheduler": "simple",
+   "denoise": 0.22
+  },
+  "_meta": {
+   "title": "高清二次采样｜重绘 0.22"
+  }
+ },
+ "73": {
+  "class_type": "VAEDecodeTiled",
+  "inputs": {
+   "samples": [
+    "72",
+    0
+   ],
+   "vae": [
+    "3",
+    0
+   ],
+   "tile_size": 512,
+   "overlap": 64,
+   "temporal_size": 64,
+   "temporal_overlap": 8
+  },
+  "_meta": {
+   "title": "高清解码｜分块 VAE"
+  }
+ },
+ "74": {
+  "class_type": "Switch image [Crystools]",
+  "inputs": {
+   "on_true": [
+    "73",
+    0
+   ],
+   "on_false": [
+    "8",
+    0
+   ],
+   "boolean": false
+  },
+  "_meta": {
+   "title": "03｜高清修复开关｜true 开 / false 跳过"
+  }
+ },
+ "57": {
+  "class_type": "UltralyticsDetectorProvider",
+  "inputs": {
+   "model_name": "bbox/face_yolov9c.pt"
+  },
+  "_meta": {
+   "title": "04｜面部细化检测器"
+  }
+ },
+ "56": {
+  "class_type": "FaceDetailer",
+  "inputs": {
+   "image": [
+    "74",
+    0
+   ],
+   "model": [
+    "47",
+    0
+   ],
+   "clip": [
+    "47",
+    1
+   ],
+   "vae": [
+    "3",
+    0
+   ],
+   "positive": [
+    "6",
+    0
+   ],
+   "negative": [
+    "7",
+    0
+   ],
+   "bbox_detector": [
+    "57",
+    0
+   ],
+   "seed": [
+    "43",
+    0
+   ],
+   "guide_size": 768,
+   "guide_size_for": true,
+   "max_size": 1024,
+   "steps": 20,
+   "cfg": 5,
+   "sampler_name": "euler_ancestral",
+   "scheduler": "simple",
+   "denoise": 0.3,
+   "feather": 16,
+   "noise_mask": true,
+   "force_inpaint": true,
+   "bbox_threshold": 0.45,
+   "bbox_dilation": 12,
+   "bbox_crop_factor": 2.2,
+   "sam_detection_hint": "center-1",
+   "sam_dilation": 0,
+   "sam_threshold": 0.93,
+   "sam_bbox_expansion": 0,
+   "sam_mask_hint_threshold": 0.7,
+   "sam_mask_hint_use_negative": "False",
+   "drop_size": 10,
+   "wildcard": "",
+   "cycle": 1,
+   "inpaint_model": false,
+   "noise_mask_feather": 20,
+   "tiled_encode": true,
+   "tiled_decode": true
+  },
+  "_meta": {
+   "title": "04｜面部细化｜重绘 0.3"
+  }
+ },
+ "75": {
+  "class_type": "Switch image [Crystools]",
+  "inputs": {
+   "on_true": [
+    "56",
+    0
+   ],
+   "on_false": [
+    "74",
+    0
+   ],
+   "boolean": false
+  },
+  "_meta": {
+   "title": "04｜面部细化开关｜true 开 / false 跳过"
+  }
+ },
+ "77": {
+  "class_type": "UltralyticsDetectorProvider",
+  "inputs": {
+   "model_name": "bbox/Eyes.pt"
+  },
+  "_meta": {
+   "title": "05｜眼睛增强（可选）检测器"
+  }
+ },
+ "76": {
+  "class_type": "FaceDetailer",
+  "inputs": {
+   "image": [
+    "75",
+    0
+   ],
+   "model": [
+    "47",
+    0
+   ],
+   "clip": [
+    "47",
+    1
+   ],
+   "vae": [
+    "3",
+    0
+   ],
+   "positive": [
+    "6",
+    0
+   ],
+   "negative": [
+    "7",
+    0
+   ],
+   "bbox_detector": [
+    "77",
+    0
+   ],
+   "seed": [
+    "43",
+    0
+   ],
+   "guide_size": 384,
+   "guide_size_for": true,
+   "max_size": 768,
+   "steps": 16,
+   "cfg": 4.5,
+   "sampler_name": "euler_ancestral",
+   "scheduler": "simple",
+   "denoise": 0.22,
+   "feather": 8,
+   "noise_mask": true,
+   "force_inpaint": true,
+   "bbox_threshold": 0.3,
+   "bbox_dilation": 4,
+   "bbox_crop_factor": 3,
+   "sam_detection_hint": "center-1",
+   "sam_dilation": 0,
+   "sam_threshold": 0.93,
+   "sam_bbox_expansion": 0,
+   "sam_mask_hint_threshold": 0.7,
+   "sam_mask_hint_use_negative": "False",
+   "drop_size": 10,
+   "wildcard": "",
+   "cycle": 1,
+   "inpaint_model": false,
+   "noise_mask_feather": 20,
+   "tiled_encode": true,
+   "tiled_decode": true
+  },
+  "_meta": {
+   "title": "05｜眼睛增强（可选）｜重绘 0.22"
+  }
+ },
+ "78": {
+  "class_type": "Switch image [Crystools]",
+  "inputs": {
+   "on_true": [
+    "76",
+    0
+   ],
+   "on_false": [
+    "75",
+    0
+   ],
+   "boolean": false
+  },
+  "_meta": {
+   "title": "05｜眼睛增强（可选）开关｜true 开 / false 跳过"
+  }
+ },
+ "80": {
+  "class_type": "UltralyticsDetectorProvider",
+  "inputs": {
+   "model_name": "bbox/hand_yolov8s.pt"
+  },
+  "_meta": {
+   "title": "06｜手部修复检测器"
+  }
+ },
+ "79": {
+  "class_type": "FaceDetailer",
+  "inputs": {
+   "image": [
+    "78",
+    0
+   ],
+   "model": [
+    "47",
+    0
+   ],
+   "clip": [
+    "47",
+    1
+   ],
+   "vae": [
+    "3",
+    0
+   ],
+   "positive": [
+    "6",
+    0
+   ],
+   "negative": [
+    "7",
+    0
+   ],
+   "bbox_detector": [
+    "80",
+    0
+   ],
+   "seed": [
+    "43",
+    0
+   ],
+   "guide_size": 512,
+   "guide_size_for": true,
+   "max_size": 1024,
+   "steps": 20,
+   "cfg": 5,
+   "sampler_name": "euler_ancestral",
+   "scheduler": "simple",
+   "denoise": 0.35,
+   "feather": 16,
+   "noise_mask": true,
+   "force_inpaint": true,
+   "bbox_threshold": 0.35,
+   "bbox_dilation": 16,
+   "bbox_crop_factor": 2.8,
+   "sam_detection_hint": "center-1",
+   "sam_dilation": 0,
+   "sam_threshold": 0.93,
+   "sam_bbox_expansion": 0,
+   "sam_mask_hint_threshold": 0.7,
+   "sam_mask_hint_use_negative": "False",
+   "drop_size": 10,
+   "wildcard": "",
+   "cycle": 1,
+   "inpaint_model": false,
+   "noise_mask_feather": 20,
+   "tiled_encode": true,
+   "tiled_decode": true
+  },
+  "_meta": {
+   "title": "06｜手部修复｜重绘 0.35"
+  }
+ },
+ "81": {
+  "class_type": "Switch image [Crystools]",
+  "inputs": {
+   "on_true": [
+    "79",
+    0
+   ],
+   "on_false": [
+    "78",
+    0
+   ],
+   "boolean": false
+  },
+  "_meta": {
+   "title": "06｜手部修复开关｜true 开 / false 跳过"
+  }
+ },
+ "51": {
+  "class_type": "UpscaleModelLoader",
+  "inputs": {
+   "model_name": "RealESRGAN_x4plus_anime_6B.pth"
+  },
+  "_meta": {
+   "title": "4× 动漫超分模型｜沿用原模型"
+  }
+ },
+ "53": {
+  "class_type": "ImageUpscaleWithModel",
+  "inputs": {
+   "upscale_model": [
+    "51",
+    0
+   ],
+   "image": [
+    "81",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "模型超分｜4 倍"
+  }
+ },
+ "54": {
+  "class_type": "ImageScaleBy",
+  "inputs": {
+   "image": [
+    "53",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "scale_by": 0.5
+  },
+  "_meta": {
+   "title": "最终缩放｜0.5 = 净 2 倍超分"
+  }
+ },
+ "82": {
+  "class_type": "Switch image [Crystools]",
+  "inputs": {
+   "on_true": [
+    "54",
+    0
+   ],
+   "on_false": [
+    "81",
+    0
+   ],
+   "boolean": false
+  },
+  "_meta": {
+   "title": "07｜最终放大开关｜true 开 / false 跳过"
+  }
+ },
+ "58": {
+  "class_type": "Image Save",
+  "inputs": {
+   "images": [
+    "82",
+    0
+   ],
+   "output_path": "_Share_",
+   "filename_prefix": "ANIMA_增强",
+   "filename_delimiter": "_",
+   "filename_number_padding": 4,
+   "filename_number_start": "true",
+   "extension": "png",
+   "dpi": 600,
+   "quality": 100,
+   "optimize_image": "false",
+   "lossless_webp": "false",
+   "overwrite_mode": "false",
+   "show_history": "false",
+   "show_history_by_prefix": "true",
+   "embed_workflow": "false",
+   "show_previews": "true"
+  },
+  "_meta": {
+   "title": "08｜沿用原 _Share_ 保存"
+  }
+ },
+ "48": {
+  "class_type": "SaveImage",
+  "inputs": {
+   "images": [
+    "58",
+    0
+   ],
+   "filename_prefix": "ANIMA_增强/ANIMA"
+  },
+  "_meta": {
+   "title": "最终保存与预览｜PNG 含工作流"
+  }
+ }
+}

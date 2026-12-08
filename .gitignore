@@ -1,0 +1,24 @@
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# User local runtime configs, state, previews & logs (never commit personal data to GitHub)
+launcher_state.json
+*/config.json
+*/config.json.tmp.*
+*/运行日志*.jsonl
+*/_预览.png
+*.csv
+
+# Optional PyInstaller build outputs
+build/
+dist/
+*.spec
+Auto_Comfy.exe
+
+# OS / IDE noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

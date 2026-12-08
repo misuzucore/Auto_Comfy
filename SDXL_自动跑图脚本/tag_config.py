@@ -1,0 +1,137 @@
+"""配置读写（脚本目录下的 config.json）。"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+APP_DIR = Path(__file__).resolve().parent
+CONFIG_PATH = APP_DIR / "config.json"
+
+
+def _dict_default() -> str:
+    return str(APP_DIR / "dictionary.html")
+
+
+def default_config() -> dict:
+    return {
+        "server_url": "http://127.0.0.1:8188",
+        "api_template": str(APP_DIR / "workflow_api.json"),
+        "ui_workflow": "",
+        "dictionary": _dict_default(),
+        "setup_completed": False,
+        "gallery_dir": "",
+        "comfy_output_dir": "",
+        "gallery_limit": 50,
+        "gallery_panel_open": True,
+        "layout_version": 2,
+        "window_w": 0,
+        "window_h": 0,
+        "delete_shared": True,
+        "delete_output": False,
+        "count": 100,
+        "mode": "action",
+        "include_r18g": False,
+        "min_images": 1,
+        "max_images": 2,
+        "clear_clothing_node": True,
+        "seed_mode": "random",
+        "fixed_seed": 0,
+        "prefix": "auto",
+        "preview": True,
+        "theme": "dark",
+        "acrylic_enabled": True,
+        "mascot_enabled": True,
+        "lora_name": "",
+        "lora_strength": 1.0,
+        "lora_only": True,
+        "speed_mode": "standard",  # standard / fast / super
+        "portrait": True,
+        "extend_count": 10,
+        "extend_apply": False,
+        "fast_mode": False,
+        "job_timeout": 900,
+        "retry_count": 1,
+        "start_group": "",
+        "skip_groups": "",
+        "log_collapse_stages": False,
+        "prompt_presets": {},
+        "texts": {},
+    }
+
+
+def load_config() -> dict:
+    cfg = default_config()
+    if CONFIG_PATH.is_file():
+        try:
+            saved = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            saved = {}
+        if isinstance(saved, dict):
+            for key, value in saved.items():
+                if key in cfg and value is not None:
+                    cfg[key] = value
+            # 老用户已有 config.json 时，若没写 setup_completed 字段则视为已配置过（随时可点顶栏「环境向导」重新打开）
+            if "setup_completed" not in saved and saved.get("server_url"):
+                cfg["setup_completed"] = True
+
+    # Backward-compatible field normalization
+    if not isinstance(cfg.get("texts"), dict):
+        cfg["texts"] = {}
+    if not isinstance(cfg.get("prompt_presets"), dict):
+        cfg["prompt_presets"] = {}
+    cfg["mascot_enabled"] = bool(cfg.get("mascot_enabled", True))
+    cfg["acrylic_enabled"] = bool(cfg.get("acrylic_enabled", True))
+    cfg["delete_shared"] = bool(cfg.get("delete_shared", True))
+    cfg["delete_output"] = bool(cfg.get("delete_output", False))
+    cfg["gallery_panel_open"] = bool(cfg.get("gallery_panel_open", True))
+    try:
+        lv = int(cfg.get("layout_version", 0) or 0)
+    except (TypeError, ValueError):
+        lv = 0
+    if lv < 2:
+        cfg["layout_version"] = 2
+        cfg["window_w"] = 0
+        cfg["window_h"] = 0
+    else:
+        cfg["layout_version"] = lv
+        try:
+            cfg["window_w"] = max(0, int(cfg.get("window_w", 0) or 0))
+            cfg["window_h"] = max(0, int(cfg.get("window_h", 0) or 0))
+        except (TypeError, ValueError):
+            cfg["window_w"] = 0
+            cfg["window_h"] = 0
+    try:
+        cfg["gallery_limit"] = max(5, min(500, int(cfg.get("gallery_limit", 50))))
+    except (TypeError, ValueError):
+        cfg["gallery_limit"] = 50
+    cfg["extend_apply"] = bool(cfg.get("extend_apply", False))
+    cfg["log_collapse_stages"] = bool(cfg.get("log_collapse_stages", False))
+    try:
+        cfg["retry_count"] = max(0, min(5, int(cfg.get("retry_count", 1))))
+    except (TypeError, ValueError):
+        cfg["retry_count"] = 1
+    return cfg
+
+
+def save_config(cfg: dict) -> None:
+    """原子写入 config.json（先写临时文件并落盘，再替换目标文件，防止断电写坏）。"""
+    data = {k: v for k, v in cfg.items() if k != "texts" or v}
+    payload = json.dumps(data, ensure_ascii=False, indent=2)
+    tmp_path = CONFIG_PATH.with_name(f"{CONFIG_PATH.name}.tmp.{os.getpid()}")
+    try:
+        with tmp_path.open("w", encoding="utf-8") as fh:
+            fh.write(payload)
+            fh.flush()
+            try:
+                os.fsync(fh.fileno())
+            except OSError:
+                pass
+        os.replace(tmp_path, CONFIG_PATH)
+    except Exception:
+        try:
+            if tmp_path.exists():
+                tmp_path.unlink()
+        except OSError:
+            pass
+        raise
