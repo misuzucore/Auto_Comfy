@@ -105,6 +105,12 @@ class GlassCard(tk.Frame):
         if palette:
             self.apply_palette(palette)
 
+    def set_header(self, title: str, subtitle: str | None = None) -> None:
+        if self.lbl_title is not None:
+            self.lbl_title.configure(text=title)
+        if subtitle is not None and self.lbl_subtitle is not None:
+            self.lbl_subtitle.configure(text=subtitle)
+
     def _on_destroy(self, _e=None) -> None:
         if self._draw_job is not None:
             try:
@@ -216,6 +222,12 @@ class GlassButton(tk.Canvas):
         need_draw = False
         if "text" in kw:
             self._btn_text = str(kw.pop("text"))
+            cjk_len = sum(2 if ord(ch) > 127 else 1 for ch in self._btn_text)
+            est_w = max(self._min_w, int(cjk_len * (self._font_size * 1.12) + 24))
+            try:
+                super().configure(width=est_w)
+            except Exception:
+                pass
             need_draw = True
         if "state" in kw:
             self._state = str(kw.pop("state"))
@@ -432,6 +444,10 @@ class AppleCheckbox(tk.Frame):
             self.lbl.configure(bg=bg, fg=p["fg"] if self._enabled else p["subtle"])
         self._redraw()
 
+    def set_text(self, text: str) -> None:
+        if self.lbl is not None:
+            self.lbl.configure(text=text)
+
     def _redraw(self) -> None:
         p = self._palette
         if not p:
@@ -545,6 +561,10 @@ class AppleToggle(tk.Frame):
             self.lbl.configure(cursor=cursor)
         self._redraw()
 
+    def set_text(self, text: str) -> None:
+        if self.lbl is not None:
+            self.lbl.configure(text=text)
+
     def _on_click(self, _event=None) -> None:
         if not self._enabled:
             return
@@ -581,6 +601,10 @@ class AppleToggle(tk.Frame):
         if self.lbl:
             self.lbl.configure(bg=bg, fg=p["fg"] if self._enabled else p["subtle"])
         self._redraw()
+
+    def set_text(self, text: str) -> None:
+        if self.lbl is not None:
+            self.lbl.configure(text=text)
 
     def _redraw(self) -> None:
         p = self._palette
@@ -743,6 +767,12 @@ class SegmentedControl(tk.Canvas):
         self.var.set(value)
         if self._command:
             self._command(value)
+
+    def set_labels(self, labels: list[str]) -> None:
+        if len(labels) != len(self._items):
+            return
+        self._items = [(lbl, val) for lbl, (_, val) in zip(labels, self._items)]
+        self._redraw()
 
     def _matches(self, value: Any) -> bool:
         cur = self.var.get()
@@ -1017,6 +1047,10 @@ class CollapsibleSection(tk.Frame):
     @property
     def expanded(self) -> bool:
         return self._expanded
+
+    def set_title(self, text: str) -> None:
+        self._title = text
+        self.lbl_title.configure(text=text)
 
     def set_subtitle(self, text: str) -> None:
         self._subtitle = text

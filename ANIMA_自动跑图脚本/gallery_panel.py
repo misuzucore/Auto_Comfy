@@ -28,6 +28,7 @@ import tkinter as tk
 from tkinter import ttk
 from typing import Callable
 
+from i18n import tr
 from ios_anim import IOSPhotoViewport, SmoothScrollController, ease_out_cubic, lerp_color
 from tag_engine import ComfyClient, ComfyError
 from ui_theme import MONO_FONT, UI_FONT, get_dpi_scale, make_image_widget_opaque, set_widget_alpha
@@ -161,7 +162,9 @@ class GalleryPreviewPane:
                  is_preview_enabled: Callable[[], bool],
                  get_gallery_limit: Callable[[], int] | None = None,
                  get_delete_options: Callable[[], tuple[bool, bool]] | None = None,
-                 get_output_dir: Callable[[], str] | None = None) -> None:
+                 get_output_dir: Callable[[], str] | None = None,
+                 lang: str = "zh") -> None:
+        self.lang = "en" if lang == "en" else "zh"
         self.p = palette
         self.tmp_preview = tmp_preview
         self.log_file = log_file
@@ -332,6 +335,16 @@ class GalleryPreviewPane:
 
     def _delete_tip_text(self) -> str:
         del_s, del_o = self.get_delete_options()
+        if self.lang == "en":
+            if del_s and del_o:
+                rule = "Delete BOTH _Share_ and output original"
+            elif del_s:
+                rule = "Delete _Share_ only, keep output original"
+            elif del_o:
+                rule = "Delete output original only, keep _Share_"
+            else:
+                rule = "Nothing checked (local files will not be deleted)"
+            return f"Send image to Recycle Bin\nCurrent rule: {rule}\nChange in UI & Runtime Preferences"
         if del_s and del_o:
             rule = "同时删除 _Share_（无词图）与 output（带词原图）"
         elif del_s:
@@ -343,7 +356,39 @@ class GalleryPreviewPane:
         return f"一键删除当前龟图（优先移入回收站）\n当前规则：{rule}\n可在左侧「界面与运行偏好」修改"
 
     def _refresh_tip_text(self) -> str:
+        if self.lang == "en":
+            return f"Load latest {self._limit()} images from ComfyUI history & local logs"
         return f"从 ComfyUI 历史与运行日志载入最新 {self._limit()} 张成图（上限可在左侧设置）"
+
+    def set_language(self, lang: str) -> None:
+        """动态切换中/英界面语言（零闪烁、不丢失当前预览和画廊状态）。"""
+        self.lang = "en" if lang == "en" else "zh"
+        L = self.lang
+        self.card.set_header(tr(L, "card_preview_title"))
+        self.btn_copy_seed.configure(text=tr(L, "btn_copy_seed"))
+        self.btn_open_img.configure(text=tr(L, "btn_open_img"))
+        self.btn_delete_img.configure(text=tr(L, "btn_delete_img"))
+        self.btn_refresh_gal.configure(text=tr(L, "btn_fetch_hist"))
+        self.btn_clear_gal.configure(text=tr(L, "btn_clear_gal"))
+        self.lbl_gal_hint.configure(text=tr(L, "gal_hint"))
+        if self._current_item is None:
+            if self.is_preview_enabled():
+                self.lbl_placeholder.configure(text=tr(L, "preview_wait_ph"))
+                self.lbl_meta.configure(text=tr(L, "preview_wait_meta"))
+            else:
+                self.lbl_placeholder.configure(text=tr(L, "preview_off_ph"))
+                self.lbl_meta.configure(text=tr(L, "preview_off_meta"))
+        if self.lbl_gal_empty is not None and self.lbl_gal_empty.winfo_exists():
+            self.lbl_gal_empty.configure(text=tr(L, "gal_empty"))
+        del_txt = tr(L, "gal_del_short")
+        for _it, _card, _il, _mr, _tl, _sl, del_l in self._gallery_cards:
+            try:
+                del_l.configure(text=del_txt)
+            except Exception:
+                pass
+        self._tip_delete.set_text(self._delete_tip_text())
+        self._tip_refresh.set_text(self._refresh_tip_text())
+        self._update_header_title()
 
     def refresh_settings_ui(self) -> None:
         """左侧画廊上限或删除选项修改后实时同步提示与截断数量（零全量重建）。"""
@@ -366,7 +411,10 @@ class GalleryPreviewPane:
 
     def _update_header_title(self) -> None:
         if self.gallery_card.lbl_title:
-            self.gallery_card.lbl_title.configure(text=f"画廊（{len(self.items)}/{self._limit()}）")
+            if self.lang == "en":
+                self.gallery_card.lbl_title.configure(text=f"Gallery ({len(self.items)}/{self._limit()})")
+            else:
+                self.gallery_card.lbl_title.configure(text=f"画廊（{len(self.items)}/{self._limit()}）")
 
     def _resolve_output_dir(self, client: ComfyClient | None = None,
                             manual_dir: str | None = None) -> Path | None:
@@ -697,7 +745,7 @@ class GalleryPreviewPane:
                          font=(UI_FONT, 8, "bold"), anchor="w", cursor="hand2")
         tit_l.pack(side="left", fill="x", expand=True)
 
-        del_l = tk.Label(meta_row, text="删", bg=p["elevated"], fg=p["err"],
+        del_l = tk.Label(meta_row, text=tr(self.lang, "gal_del_short"), bg=p["elevated"], fg=p["err"],
                          font=(UI_FONT, 7, "bold"), padx=5, pady=1, cursor="hand2")
         del_l.pack(side="right", padx=(4, 0))
         del_l.bind("<Enter>", lambda _e, b=del_l: b.configure(bg=self.p["danger"], fg="#FFFFFF"))

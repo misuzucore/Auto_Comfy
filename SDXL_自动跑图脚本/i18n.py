@@ -1,0 +1,283 @@
+"""双语国际化模块（简体中文 / English），零第三方依赖。"""
+from __future__ import annotations
+
+SUPPORTED_LANGS = ("zh", "en")
+
+STRINGS: dict[str, dict[str, str]] = {
+    # Window & Topbar
+    "win_title_anima": {"zh": "Auto Comfy · ANIMA 自动跑图", "en": "Auto Comfy · ANIMA Batch Studio"},
+    "win_title_sdxl": {"zh": "Auto Comfy · SDXL 自动跑图", "en": "Auto Comfy · SDXL Batch Studio"},
+    "app_title_anima": {"zh": "ANIMA 批量跑图", "en": "ANIMA Batch"},
+    "app_title_sdxl": {"zh": "SDXL 批量跑图", "en": "SDXL Batch"},
+    "status_ready": {"zh": "就绪", "en": "Ready"},
+    "status_running": {"zh": "跑图中", "en": "Running"},
+    "status_paused": {"zh": "已暂停", "en": "Paused"},
+    "status_done": {"zh": "完成", "en": "Done"},
+    "status_stopped": {"zh": "已停止", "en": "Stopped"},
+    "status_wait": {"zh": "就绪 · 等待开始", "en": "Ready · Waiting to start"},
+    "status_ws_disc": {"zh": "WS 断开 · 进度条暂停", "en": "WS Disconnected"},
+    "meta_batch": {"zh": "批次 {bid}", "en": "Batch {bid}"},
+    "meta_prog": {"zh": "｜进度 {done}/{total} 组 · {imgs} 张", "en": " | {done}/{total} groups · {imgs} imgs"},
+    "meta_cur": {"zh": "｜当前 {cur}", "en": " | Current: {cur}"},
+    "meta_eta": {"zh": "｜剩余 {eta}", "en": " | ETA {eta}"},
+    "meta_eta_calc": {"zh": "｜剩余 计算中…", "en": " | ETA …"},
+    "meta_queue_idle": {"zh": "｜队列 空闲", "en": " | Queue Idle"},
+    "meta_queue_busy": {"zh": "｜队列 {run}跑/{pend}等 · {sec}s", "en": " | Queue {run}R/{pend}Q · {sec}s"},
+    "btn_hide_gallery": {"zh": "收起画廊", "en": "Hide Gallery"},
+    "btn_show_gallery": {"zh": "展开画廊", "en": "Show Gallery"},
+    "btn_wizard": {"zh": "环境体检", "en": "Setup"},
+    "btn_theme_light": {"zh": "☀ 亮色", "en": "☀ Light"},
+    "btn_theme_dark": {"zh": "☾ 暗色", "en": "☾ Dark"},
+    "btn_lang_toggle": {"zh": "EN", "en": "中文"},
+    "btn_refresh": {"zh": "刷新", "en": "Refresh"},
+    "btn_free_vram": {"zh": "清理显存", "en": "Free VRAM"},
+
+    # Hardware Telemetry
+    "hw_ram": {"zh": "内存", "en": "RAM"},
+    "hw_gpu_detect": {"zh": "GPU 检测中…", "en": "Detecting GPU…"},
+    "hw_gpu_none": {"zh": "未检测到 GPU", "en": "No GPU detected"},
+    "hw_util": {"zh": "占用", "en": "GPU"},
+    "hw_vram": {"zh": "显存", "en": "VRAM"},
+    "hw_power": {"zh": "功耗", "en": "Power"},
+
+    # Tabs & Action Dock
+    "tab_main": {"zh": "✦ 抽样与控制", "en": "✦ Controls"},
+    "tab_prompts": {"zh": "✎ 提示词 ①-⑥", "en": "✎ Prompts ①-⑥"},
+    "btn_start": {"zh": "▶ 开始跑图", "en": "▶ Start Batch"},
+    "btn_starting": {"zh": "预检中…", "en": "Checking…"},
+    "btn_running": {"zh": "跑图中…", "en": "Running…"},
+    "btn_pause": {"zh": "暂停", "en": "Pause"},
+    "btn_resume": {"zh": "继续", "en": "Resume"},
+    "btn_skip": {"zh": "跳过本组", "en": "Skip"},
+    "btn_stop": {"zh": "■ 停止", "en": "■ Stop"},
+    "btn_preflight": {"zh": "预检", "en": "Preflight"},
+    "btn_save": {"zh": "保存设置", "en": "Save Config"},
+    "btn_export_csv": {"zh": "导出 Seed CSV", "en": "Export CSV"},
+    "btn_open_dir": {"zh": "打开目录", "en": "Open Folder"},
+
+    # Card 1: Batch Run
+    "card_run_title": {"zh": "本批跑图", "en": "Batch Settings"},
+    "card_run_sub": {"zh": "每批快照一份设置", "en": "Snapshot per run"},
+    "lbl_workflow": {"zh": "工作流", "en": "Workflow"},
+    "lbl_dict_ver": {"zh": "字典版", "en": "Dictionary"},
+    "lbl_dict": {"zh": "字典", "en": "Dict"},
+    "btn_switch_dict": {"zh": "切换…", "en": "Browse…"},
+    "lbl_count": {"zh": "跑多少组", "en": "Groups"},
+    "lbl_per_group": {"zh": "每组", "en": "Per grp"},
+    "lbl_imgs_unit": {"zh": "张", "en": "imgs"},
+    "lbl_prefix": {"zh": "前缀", "en": "Prefix"},
+    "lbl_source": {"zh": "抽样来源", "en": "Sample Source"},
+    "seg_action": {"zh": "动作", "en": "Action"},
+    "seg_clothing": {"zh": "服装", "en": "Outfit"},
+    "seg_mixed": {"zh": "混合", "en": "Mixed"},
+    "lbl_aspect": {"zh": "画幅方向", "en": "Aspect Ratio"},
+    "seg_portrait": {"zh": "竖 {w}×{h}", "en": "Port {w}×{h}"},
+    "seg_landscape": {"zh": "横 {w}×{h}", "en": "Land {w}×{h}"},
+    "lbl_speed_mode": {"zh": "出图模式", "en": "Speed Mode"},
+    "seg_speed_std": {"zh": "标准（完整 4K）", "en": "Standard (4K)"},
+    "seg_speed_fast": {"zh": "快速（跳过超分）", "en": "Fast (No Upscale)"},
+    "seg_speed_super": {"zh": "超级快速（仅基础）", "en": "Ultra Fast (Base)"},
+    "speed_hint": {"zh": "成品 {wh} · {eta}", "en": "Output {wh} · {eta}"},
+    "eta_std": {"zh": "≈3.5分/张", "en": "~3.5m/img"},
+    "eta_fast": {"zh": "≈80秒/张", "en": "~80s/img"},
+    "eta_super": {"zh": "≈25秒/张", "en": "~25s/img"},
+    "chk_r18g": {"zh": "含 R18G / 异种", "en": "Include R18G"},
+    "chk_clear_cloth": {"zh": "服装任务时清空③服饰", "en": "Clear ③Outfit on outfit tasks"},
+    "lbl_extend": {"zh": "追加", "en": "Append"},
+    "lbl_grp_unit": {"zh": "组", "en": "grps"},
+    "btn_extend": {"zh": "+ 追加", "en": "+ Append"},
+    "chk_hot_append": {"zh": "用最新设置", "en": "Use live settings"},
+    "lbl_extend_target": {"zh": "目标 {total} 组", "en": "Target {total}"},
+    "dict_stats": {
+        "zh": "字典统计：共 {total} 组｜动作 {action}｜服装 {clothing}｜R18G/异种 {r18g}（分区 {sec} + 词命中 {kw}）",
+        "en": "Dict: {total} total | Action {action} | Outfit {clothing} | R18G {r18g} (Sec {sec} + Tag {kw})",
+    },
+    "dict_unloaded": {"zh": "字典未载入", "en": "Dictionary not loaded"},
+
+    # ANIMA Dict Tips & Modules
+    "var_standard": {"zh": "标准 ANIMA", "en": "Standard ANIMA"},
+    "var_turbo": {"zh": "Turbo", "en": "Turbo"},
+    "dvar_anima_v3": {"zh": "ANIMA v3（JSON·自然语言）", "en": "ANIMA v3 (JSON · Natural)"},
+    "dvar_anima_v2": {"zh": "ANIMA v2（原始NSFW+自然语言）", "en": "ANIMA v2 (HTML · Natural)"},
+    "dvar_anima": {"zh": "ANIMA v1（精简版+自然语言）", "en": "ANIMA v1 (Compact)"},
+    "dvar_standard": {"zh": "标准 TAG 字典（精简版）", "en": "Standard TAG Dict"},
+    "variant_info": {"zh": "{model}｜{steps} 步 / CFG {cfg}", "en": "{model} | {steps} steps / CFG {cfg}"},
+    "variant_err": {"zh": "读不到模板：{err}", "en": "Template error: {err}"},
+    "dtip_anima_v3": {"zh": "tag + 自然语言，服装留状态", "en": "Tags + natural language"},
+    "dtip_anima_v2": {"zh": "NSFW全留 · 去身材服装 · 自然语言", "en": "Natural language (v2)"},
+    "dtip_anima": {"zh": "精简版 · 补光影/镜头/氛围", "en": "Compact + lighting (v1)"},
+    "dtip_standard": {"zh": "原始精简版 · 纯 tag 串", "en": "Pure tag chains"},
+    "card_mods_title": {"zh": "增强模块", "en": "Enhancement Modules"},
+    "card_mods_sub": {"zh": "节点 74 / 75 / 78 / 81 / 82", "en": "Nodes 74 / 75 / 78 / 81 / 82"},
+    "btn_all_on": {"zh": "全开", "en": "All"},
+    "btn_rec": {"zh": "推荐", "en": "Rec"},
+    "btn_all_off": {"zh": "全关", "en": "Off"},
+    "mod_hires": {"zh": "高清修复", "en": "Hires Fix"},
+    "mod_face": {"zh": "面部细化", "en": "Face Detail"},
+    "mod_eyes": {"zh": "眼睛增强", "en": "Eye Detail"},
+    "mod_hands": {"zh": "手部修复", "en": "Hand Fix"},
+    "mod_upscale": {"zh": "最终放大", "en": "Final Upscale"},
+    "mods_enabled": {"zh": "已开启：{names}", "en": "Active: {names}"},
+    "mods_none": {"zh": "已开启：无（只跑基础生成，最快）", "en": "Active: None (Base pass only, fastest)"},
+
+    # Card LoRA
+    "card_lora_title": {"zh": "角色 LoRA", "en": "Character LoRA"},
+    "card_lora_sub": {"zh": "Power Lora Loader", "en": "Power Lora Loader"},
+    "lbl_select": {"zh": "选择", "en": "Select"},
+    "lbl_strength": {"zh": "强度", "en": "Strength"},
+    "chk_lora_only": {"zh": "只启用这一个（关掉其它槽位）", "en": "Enable only this slot"},
+    "btn_open_tpl": {"zh": "打开模板", "en": "Open JSON"},
+    "lora_read_err": {"zh": "模板里的 LoRA：读取失败", "en": "Template LoRA: read failed"},
+    "lora_no_slots": {"zh": "模板里没有 Power Lora Loader 槽位", "en": "No Power Lora Loader slots in template"},
+    "lora_active": {"zh": "模板启用：{name}（{slot}，强度 {strength}）", "en": "Active: {name} ({slot}, str {strength})"},
+    "lora_slots_prefix": {"zh": "槽位：", "en": "Slots: "},
+
+    # Card Preferences
+    "card_pref_title": {"zh": "界面与运行偏好", "en": "UI & Runtime Preferences"},
+    "card_pref_sub": {"zh": "动画 · 亚克力 · 画廊 · 删图", "en": "Motion · Acrylic · Gallery · Delete"},
+    "tog_mascot": {"zh": "小肥鱼动画", "en": "Mascot Anim"},
+    "tog_acrylic": {"zh": "磨砂亚克力质感", "en": "Frosted Acrylic"},
+    "tog_preview": {"zh": "显示预览", "en": "Live Preview"},
+    "lbl_retry": {"zh": "失败重试", "en": "Retries"},
+    "lbl_times_unit": {"zh": "次", "en": "x"},
+    "lbl_timeout": {"zh": "超时", "en": "Timeout"},
+    "lbl_sec_unit": {"zh": "秒", "en": "s"},
+    "chk_shutdown": {"zh": "完成后自动关机", "en": "Auto-shutdown on finish"},
+    "lbl_gal_limit": {"zh": "画廊上限", "en": "Gallery Cap"},
+    "chk_del_shared": {"zh": "删 _Share_ 无词图", "en": "Delete _Share_"},
+    "chk_del_output": {"zh": "同时删 output 原图", "en": "Also delete output"},
+
+    # Collapsible Sections
+    "sec_adv_title": {"zh": "高级 · 路径与服务地址", "en": "Advanced · Paths & Server"},
+    "lbl_server_url": {"zh": "ComfyUI 地址", "en": "ComfyUI URL"},
+    "lbl_tag_dict": {"zh": "TAG 字典", "en": "TAG Dict"},
+    "lbl_api_wf": {"zh": "API 工作流", "en": "API Workflow"},
+    "lbl_ui_wf": {"zh": "界面工作流", "en": "UI Workflow"},
+    "lbl_output_dir": {"zh": "output 目录", "en": "Output Dir"},
+    "btn_browse": {"zh": "浏览", "en": "Browse"},
+    "btn_check_srv": {"zh": "检测", "en": "Ping"},
+    "btn_load_dict": {"zh": "载入", "en": "Load"},
+    "btn_check_tpl": {"zh": "检查", "en": "Verify"},
+
+    "sec_batch_title": {"zh": "批量工具 · 种子 / 起始组 / 跳过", "en": "Batch Tools · Seed / Start / Skip"},
+    "sec_batch_sub": {"zh": "默认随机种子 · 不放回抽样", "en": "Random seed · No-replacement sampling"},
+    "lbl_seed_mode": {"zh": "种子模式", "en": "Seed Mode"},
+    "seg_seed_rand": {"zh": "随机", "en": "Random"},
+    "seg_seed_fixed": {"zh": "固定", "en": "Fixed"},
+    "btn_rand_seed": {"zh": "随机", "en": "Roll"},
+    "lbl_start_grp": {"zh": "从某组开始", "en": "Start Group"},
+    "lbl_skip_kw": {"zh": "跳过关键词", "en": "Skip Keywords"},
+    "batch_tools_hint": {
+        "zh": "说明：起始组可填编号（如 12）或组名子串，将作为本批第 1 组；跳过关键词用逗号分隔。",
+        "en": "Tip: Start Group accepts an index (e.g. 12) or title substring; separate Skip Keywords with commas.",
+    },
+
+    # Prompts Tab
+    "lbl_preset": {"zh": "预设", "en": "Preset"},
+    "btn_load": {"zh": "载入", "en": "Load"},
+    "btn_save_preset": {"zh": "存为预设", "en": "Save As"},
+    "btn_delete": {"zh": "删除", "en": "Delete"},
+    "btn_write_tpl": {"zh": "写回模板", "en": "Write JSON"},
+    "btn_from_ui": {"zh": "界面工作流", "en": "From UI JSON"},
+    "btn_from_tpl": {"zh": "从模板读", "en": "From API"},
+    "btn_reset": {"zh": "还原", "en": "Reset"},
+    "btn_tpl_short": {"zh": "模板", "en": "Tpl"},
+    "btn_clear": {"zh": "清空", "en": "Clear"},
+    "prompt_foot_note": {
+        "zh": "提示：Ctrl+Enter 可直接开始跑图；③ 在勾选清空时会被服装主题组清空。",
+        "en": "Tip: Ctrl+Enter starts batch; ③ auto-clears on outfit tasks when checked.",
+    },
+    "prompt_total_chars": {"zh": "总计 {n} 字", "en": "Total {n} chars"},
+    "prompt_chars": {"zh": "{n} 字", "en": "{n} ch"},
+    "p_quality": {"zh": "① 质量", "en": "① Quality"},
+    "p_character": {"zh": "② 人物", "en": "② Character"},
+    "p_clothing": {"zh": "③ 服饰（服装任务可自动清空）", "en": "③ Outfit (auto-cleared on outfit tasks)"},
+    "p_action": {"zh": "④ 动作（自动注入，只读）", "en": "④ Action (auto-injected, read-only)"},
+    "p_scene": {"zh": "⑤ 场景 / 光影", "en": "⑤ Scene / Lighting"},
+    "p_extra": {"zh": "⑥ 补充 / 镜头", "en": "⑥ Extra / Camera"},
+
+    # Middle Preview & Run Log & Right Gallery
+    "card_preview_title": {"zh": "最新出图", "en": "Latest Preview"},
+    "btn_copy_seed": {"zh": "复制Seed", "en": "Copy Seed"},
+    "btn_open_img": {"zh": "原图", "en": "Open"},
+    "btn_delete_img": {"zh": "删龟图", "en": "Delete"},
+    "preview_wait_meta": {
+        "zh": "等待出图 · 滚轮缩放预览 · 拖拽平移 · 双击复位/开原图",
+        "en": "Waiting · Scroll to zoom · Drag to pan · Double-click to reset/open",
+    },
+    "preview_wait_ph": {
+        "zh": "（跑图后会在这里显示高清成图 · 滚轮缩放 · 拖拽平移）",
+        "en": "(Generated images appear here · Scroll to zoom · Drag to pan)",
+    },
+    "preview_off_ph": {
+        "zh": "（已关闭预览 · 可在左侧「界面与运行偏好」重新开启）",
+        "en": "(Preview disabled · Re-enable in UI & Runtime Preferences)",
+    },
+    "preview_off_meta": {"zh": "预览已关闭", "en": "Preview disabled"},
+
+    "card_log_title": {"zh": "运行日志", "en": "Run Log"},
+    "log_all": {"zh": "全部", "en": "All"},
+    "log_res": {"zh": "结果", "en": "OK"},
+    "log_err": {"zh": "错误", "en": "Err"},
+    "chk_fold": {"zh": "折叠", "en": "Fold"},
+    "btn_copy": {"zh": "复制", "en": "Copy"},
+
+    "card_gallery_title": {"zh": "画廊", "en": "Gallery"},
+    "btn_fetch_hist": {"zh": "拉取历史", "en": "Load History"},
+    "btn_clear_gal": {"zh": "清空列表", "en": "Clear View"},
+    "gal_hint": {
+        "zh": "单击预览 · 双击开原图 · 右键复制 Seed · 点「删」一键删图",
+        "en": "Click: preview · Dbl-click: open · R-click: Seed · Del: remove",
+    },
+    "gal_empty": {
+        "zh": "暂无成图\n\n跑图后新图会自动淡入此列表\n或点右上角「拉取历史」载入最近成图",
+        "en": "No images yet\n\nNew outputs fade in automatically\nor click 'Load History' above",
+    },
+    "gal_del_short": {"zh": "删", "en": "Del"},
+
+    # Setup Wizard
+    "wiz_win_title_first": {"zh": "首次配置向导 · ComfyUI 环境与节点体检", "en": "First-Run Setup · ComfyUI Diagnostics"},
+    "wiz_win_title": {"zh": "ComfyUI 环境配置与工作流节点体检", "en": "ComfyUI Setup & Workflow Diagnostics"},
+    "wiz_hero_title": {"zh": "ComfyUI 连接配置 & 节点/模型完整性体检", "en": "ComfyUI Connection & Dependency Check"},
+    "wiz_hero_desc": {
+        "zh": "请输入你的本机 ComfyUI 接口地址（默认如 http://127.0.0.1:8188 或 http://127.0.0.1:10721），系统将自动检测内置工作流所需的全部自定义节点、模型与 LoRA 是否完整。",
+        "en": "Enter your local ComfyUI server URL (e.g. http://127.0.0.1:8188). Auto Comfy will scan all custom nodes, models, and LoRAs required by the bundled workflow.",
+    },
+    "wiz_step1": {"zh": "① ComfyUI 本地接口地址", "en": "① Local ComfyUI Server URL"},
+    "wiz_btn_check": {"zh": "连接并体检", "en": "Connect & Scan"},
+    "wiz_sync_both": {"zh": "同步保存此 ComfyUI 地址到 SDXL 和 ANIMA 两套脚本", "en": "Sync this URL to both SDXL and ANIMA editions"},
+    "wiz_step2": {"zh": "② 工作流节点与模型体检报告", "en": "② Workflow Dependency Report"},
+    "wiz_tpl_sub": {"zh": "模板：{name}", "en": "Template: {name}"},
+    "wiz_hint_mgr": {
+        "zh": "提示：若有缺失节点/模型，点「打开 ComfyUI 网页端」后在界面顶部打开 Manager 安装缺失节点，再点「重新检测」。",
+        "en": "Tip: If nodes/models are missing, click 'Open ComfyUI Web', install them via ComfyUI Manager, then click 'Re-scan'.",
+    },
+    "wiz_step3": {"zh": "③ 选择你的角色 LoRA（可选）", "en": "③ Select Character LoRA (Optional)"},
+    "wiz_step3_sub": {"zh": "不选则沿用工作流模板默认设置", "en": "Leave blank to use template default"},
+    "wiz_lbl_lora": {"zh": "角色 LoRA", "en": "Character LoRA"},
+    "wiz_btn_web": {"zh": "打开 ComfyUI 网页端", "en": "Open ComfyUI Web"},
+    "wiz_btn_dir": {"zh": "工作流目录", "en": "Workflow Dir"},
+    "wiz_btn_copy": {"zh": "复制清单", "en": "Copy Report"},
+    "wiz_btn_recheck": {"zh": "重新检测", "en": "Re-scan"},
+    "wiz_btn_save_enter": {"zh": "保存并进入主界面", "en": "Save & Continue"},
+    "wiz_btn_save_apply": {"zh": "保存并应用", "en": "Save & Apply"},
+    "wiz_badge_checking": {"zh": "检测中…", "en": "Scanning…"},
+    "wiz_badge_unreach": {"zh": "未连接", "en": "Offline"},
+    "wiz_badge_ok": {"zh": "环境全部就绪", "en": "All Ready"},
+    "wiz_badge_miss": {"zh": "缺少 {n} 项依赖", "en": "{n} Missing"},
+    "wiz_scanning": {"zh": "正在连接 ComfyUI 并扫描工作流节点与模型，请稍候…", "en": "Connecting to ComfyUI and scanning workflow nodes & models…"},
+}
+
+
+def tr(lang: str, key: str, /, **kwargs) -> str:
+    entry = STRINGS.get(key)
+    if entry is None:
+        return key
+    code = "en" if lang == "en" else "zh"
+    text = entry.get(code) or entry.get("zh") or key
+    if kwargs:
+        try:
+            return text.format(**kwargs)
+        except Exception:
+            return text
+    return text

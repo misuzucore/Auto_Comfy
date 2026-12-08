@@ -23,6 +23,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from gallery_panel import GalleryPreviewPane
 from gpu_monitor import query_gpu_stats
+from i18n import tr
 from ios_anim import SmoothScrollController, enable_hi_res_timer
 from setup_wizard import SetupWizardDialog
 from tag_catalog import build_pool, load_dictionary, pool_stats
@@ -170,7 +171,14 @@ class App:
         self._stage_size = (0, 0)
 
         self.theme_name = self.cfg.get("theme") if self.cfg.get("theme") in ("dark", "light") else "dark"
+        self.lang = "en" if self.cfg.get("language") == "en" else "zh"
         self.p = resolve_palette(self.theme_name, acrylic=bool(self.cfg.get("acrylic_enabled", True)))
+        self._i18n_lbls: list[tuple[tk.Widget, str]] = []
+        self._i18n_btns: list[tuple[GlassButton, str]] = []
+        self._i18n_chks: list[tuple, str] = []
+        self._i18n_cards: list[tuple[GlassCard, str, str | None]] = []
+        self._i18n_segs: list[tuple[SegmentedControl, list[str]]] = []
+        self._last_dict_stats: dict | None = None
 
         self.events: queue.Queue[dict] = queue.Queue()
         self.runner: BatchRunner | None = None
@@ -236,6 +244,8 @@ class App:
         self._update_adv_subtitle()
         self._load_mascot()
         self._apply_mascot_visibility(initial=True)
+        if self.lang != "zh":
+            self.apply_language()
 
         self._after_ids.append(self.root.after(60, self._load_initial_texts))
         self._after_ids.append(self.root.after(200, self._poll_gpu_async))
@@ -381,9 +391,16 @@ class App:
         self.btn_theme = GlassButton(top_right, text="☀ 亮色", command=self.toggle_theme,
                                      variant="ghost", height=30, min_width=70, radius=15,
                                      font_size=8, surface_key="glass", palette=self.p)
-        self.btn_theme.pack(side="left")
+        self.btn_theme.pack(side="left", padx=(0, 6))
         self._themed_widgets.append(self.btn_theme)
-        Tooltip(self.btn_theme, "切换暗色 / 亮色磨砂亚克力主题")
+        Tooltip(self.btn_theme, "切换暗色 / 亮色磨砂亚克力主题 · Toggle Dark/Light theme")
+
+        self.btn_lang = GlassButton(top_right, text="EN", command=self.toggle_language,
+                                    variant="ghost", height=30, min_width=46, radius=15,
+                                    font_size=8, surface_key="glass", palette=self.p)
+        self.btn_lang.pack(side="left")
+        self._themed_widgets.append(self.btn_lang)
+        Tooltip(self.btn_lang, "切换界面语言（简体中文 / English）")
 
         # Header Row 2: Live Hardware Telemetry Strip (RAM + GPU% + VRAM + Power W + Temp °C)
         self.gpu_sep = tk.Frame(self.topbar, height=1, bd=0)
@@ -463,6 +480,7 @@ class App:
         )
         self.tab_switcher.pack(side="top", fill="x", pady=(0, 8))
         self._themed_widgets.append(self.tab_switcher)
+        self._iseg(self.tab_switcher, ["tab_main", "tab_prompts"])
 
         self.tab_container = ttk.Frame(left_pane)
         self.tab_container.pack(side="top", fill="both", expand=True)
@@ -523,13 +541,13 @@ class App:
         if self._gallery_open:
             if str(self.gallery_pane) not in self.main_paned.panes():
                 self.main_paned.add(self.gallery_pane, weight=3)
-            self.btn_gallery_toggle.configure(text="收起画廊")
+            self.btn_gallery_toggle.configure(text=self._t("btn_hide_gallery"))
             if not self.gallery.items and not self.gallery._loading_hist:
                 self.gallery.load_history_async(silent=True)
         else:
             if str(self.gallery_pane) in self.main_paned.panes():
                 self.main_paned.forget(self.gallery_pane)
-            self.btn_gallery_toggle.configure(text="展开画廊")
+            self.btn_gallery_toggle.configure(text=self._t("btn_show_gallery"))
         self._after_ids.append(self.root.after(80, self._init_sashes))
 
     def _build_action_dock(self, parent: ttk.Frame) -> None:
@@ -565,17 +583,18 @@ class App:
 
         row_b = ttk.Frame(parent, style="Card.TFrame")
         row_b.pack(fill="x")
-        for idx, (txt, cmd, tip) in enumerate((
-            ("预检", self.on_preflight, "一次性检查服务、模板、模型/LoRA、显存与抽样池"),
-            ("保存设置", self.on_save, "原子保存配置到 config.json（Ctrl+S）"),
-            ("导出 Seed CSV", self.on_export_csv, "导出本批（或最近一批）Seed 清单"),
-            ("打开目录", self.on_open_dir, "打开脚本所在目录"),
+        for idx, (ikey, txt, cmd, tip) in enumerate((
+            ("btn_preflight", "预检", self.on_preflight, "一次性检查服务、模板、模型/LoRA、显存与抽样池"),
+            ("btn_save", "保存设置", self.on_save, "原子保存配置到 config.json（Ctrl+S）"),
+            ("btn_export_csv", "导出 Seed CSV", self.on_export_csv, "导出本批（或最近一批）Seed 清单"),
+            ("btn_open_dir", "打开目录", self.on_open_dir, "打开脚本所在目录"),
         )):
             btn = GlassButton(row_b, text=txt, command=cmd, variant="secondary",
                               height=28, radius=9, font_size=8,
                               surface_key="surface", palette=self.p)
             btn.pack(side="left", expand=True, fill="x", padx=(0 if idx == 0 else 6, 0))
             self._themed_widgets.append(btn)
+            self._ib(btn, ikey)
             Tooltip(btn, tip)
 
     def _build_sampling_tab(self, parent: ttk.Frame) -> None:
@@ -598,12 +617,13 @@ class App:
         card_run = GlassCard(left, title="本批跑图", subtitle="每批快照一份设置", palette=self.p)
         card_run.pack(fill="x", pady=(0, 8))
         self._themed_widgets.append(card_run)
+        self._icard(card_run, "card_run_title", "card_run_sub")
         b1 = card_run.body
 
         # ANIMA 工作流与字典版本（独立两行，150% DPI 绝不裁切！）
         wf_row = ttk.Frame(b1, style="Card.TFrame")
         wf_row.pack(fill="x", pady=(0, 6))
-        ttk.Label(wf_row, text="工作流", style="CardMuted.TLabel", width=6).pack(side="left")
+        self._il(ttk.Label(wf_row, text="工作流", style="CardMuted.TLabel", width=8), "lbl_workflow").pack(side="left")
         labels = [v[0] for v in VARIANTS.values()]
         self._variant_keys = list(VARIANTS.keys())
         self.var_variant = tk.StringVar(value=VARIANTS[self.cfg.get("variant", "standard")][0])
@@ -616,7 +636,7 @@ class App:
 
         dv_row = ttk.Frame(b1, style="Card.TFrame")
         dv_row.pack(fill="x", pady=(0, 8))
-        ttk.Label(dv_row, text="字典版", style="CardMuted.TLabel", width=6).pack(side="left")
+        self._il(ttk.Label(dv_row, text="字典版", style="CardMuted.TLabel", width=8), "lbl_dict_ver").pack(side="left")
         dict_labels = [v[0] for v in DICT_VARIANTS.values()]
         self.var_dict_variant = tk.StringVar(
             value=DICT_VARIANTS[self.cfg.get("dict_variant", "anima_v3")][0]
@@ -633,19 +653,19 @@ class App:
 
         r1 = ttk.Frame(b1, style="Card.TFrame")
         r1.pack(fill="x", pady=(0, 9))
-        ttk.Label(r1, text="跑多少组", style="Card.TLabel").pack(side="left")
+        self._il(ttk.Label(r1, text="跑多少组", style="Card.TLabel"), "lbl_count").pack(side="left")
         self.var_count = tk.StringVar(value=str(self.cfg["count"]))
         ttk.Spinbox(r1, from_=1, to=9999, width=5, textvariable=self.var_count).pack(side="left", padx=(5, 10))
 
-        ttk.Label(r1, text="每组", style="Card.TLabel").pack(side="left")
+        self._il(ttk.Label(r1, text="每组", style="Card.TLabel"), "lbl_per_group").pack(side="left")
         self.var_min = tk.StringVar(value=str(self.cfg["min_images"]))
         self.var_max = tk.StringVar(value=str(self.cfg["max_images"]))
         ttk.Spinbox(r1, from_=1, to=9, width=2, textvariable=self.var_min).pack(side="left", padx=(4, 2))
         ttk.Label(r1, text="~", style="CardMuted.TLabel").pack(side="left")
         ttk.Spinbox(r1, from_=1, to=9, width=2, textvariable=self.var_max).pack(side="left", padx=(2, 3))
-        ttk.Label(r1, text="张", style="CardMuted.TLabel").pack(side="left", padx=(0, 10))
+        self._il(ttk.Label(r1, text="张", style="CardMuted.TLabel"), "lbl_imgs_unit").pack(side="left", padx=(0, 10))
 
-        ttk.Label(r1, text="前缀", style="Card.TLabel").pack(side="left")
+        self._il(ttk.Label(r1, text="前缀", style="Card.TLabel"), "lbl_prefix").pack(side="left")
         self.var_prefix = tk.StringVar(value=self.cfg["prefix"])
         ttk.Entry(r1, textvariable=self.var_prefix, width=10).pack(side="left", padx=(5, 0), fill="x", expand=True)
 
@@ -656,7 +676,7 @@ class App:
 
         col_mode = ttk.Frame(g2, style="Card.TFrame")
         col_mode.grid(row=0, column=0, sticky="we", padx=(0, 8))
-        ttk.Label(col_mode, text="抽样来源", style="CardMuted.TLabel").pack(anchor="w", pady=(0, 4))
+        self._il(ttk.Label(col_mode, text="抽样来源", style="CardMuted.TLabel"), "lbl_source").pack(anchor="w", pady=(0, 4))
         self.var_mode = tk.StringVar(value=self.cfg["mode"])
         self.seg_mode = SegmentedControl(
             col_mode, self.var_mode,
@@ -666,6 +686,7 @@ class App:
         )
         self.seg_mode.pack(fill="x")
         self._themed_widgets.append(self.seg_mode)
+        self._iseg(self.seg_mode, ["seg_action", "seg_clothing", "seg_mixed"])
 
         try:
             tpl_for_mods = load_api_template(self.cfg["api_template"])
@@ -677,7 +698,7 @@ class App:
 
         col_port = ttk.Frame(g2, style="Card.TFrame")
         col_port.grid(row=0, column=1, sticky="we")
-        ttk.Label(col_port, text="画幅方向", style="CardMuted.TLabel").pack(anchor="w", pady=(0, 4))
+        self._il(ttk.Label(col_port, text="画幅方向", style="CardMuted.TLabel"), "lbl_aspect").pack(anchor="w", pady=(0, 4))
         self.var_portrait = tk.BooleanVar(value=bool(self.cfg.get("portrait", self._tpl_portrait)))
         self.seg_portrait = SegmentedControl(
             col_port, self.var_portrait,
@@ -695,6 +716,7 @@ class App:
                                       command=self._note_pending, palette=self.p)
         self.chk_r18g.pack(side="left")
         self._themed_widgets.append(self.chk_r18g)
+        self._ic(self.chk_r18g, "chk_r18g")
         Tooltip(self.chk_r18g, "包含触手、虫、兽交等 R18G / 异种分组")
 
         self.var_clear = tk.BooleanVar(value=bool(self.cfg["clear_clothing_node"]))
@@ -702,25 +724,28 @@ class App:
                                        command=self._note_pending, palette=self.p)
         self.chk_clear.pack(side="left", padx=(16, 0))
         self._themed_widgets.append(self.chk_clear)
+        self._ic(self.chk_clear, "chk_clear_cloth")
 
         ttk.Frame(b1, style="Hairline.TFrame", height=1).pack(fill="x", pady=(2, 8))
 
         r5 = ttk.Frame(b1, style="Card.TFrame")
         r5.pack(fill="x")
-        ttk.Label(r5, text="追加", style="Card.TLabel").pack(side="left")
+        self._il(ttk.Label(r5, text="追加", style="Card.TLabel"), "lbl_extend").pack(side="left")
         self.var_extend = tk.StringVar(value=str(self.cfg.get("extend_count", 10)))
         ttk.Spinbox(r5, from_=1, to=9999, width=5, textvariable=self.var_extend).pack(side="left", padx=(6, 4))
-        ttk.Label(r5, text="组", style="CardMuted.TLabel").pack(side="left")
+        self._il(ttk.Label(r5, text="组", style="CardMuted.TLabel"), "lbl_grp_unit").pack(side="left")
         self.btn_extend = GlassButton(r5, text="+ 追加", command=self.on_extend,
                                       variant="secondary", height=26, min_width=64, radius=9,
                                       font_size=8, surface_key="surface", palette=self.p)
         self.btn_extend.pack(side="left", padx=(8, 10))
         self._themed_widgets.append(self.btn_extend)
+        self._ib(self.btn_extend, "btn_extend")
 
         self.var_hot_append = tk.BooleanVar(value=bool(self.cfg.get("extend_apply", False)))
         chk_hot = AppleCheckbox(r5, self.var_hot_append, text="用最新设置", palette=self.p)
         chk_hot.pack(side="left")
         self._themed_widgets.append(chk_hot)
+        self._ic(chk_hot, "chk_hot_append")
         self.lbl_extend = ttk.Label(r5, text="", style="CardSmall.TLabel")
         self.lbl_extend.pack(side="right")
 
@@ -732,12 +757,13 @@ class App:
         card_mods = GlassCard(left, title="增强模块", subtitle="节点 74 / 75 / 78 / 81 / 82", palette=self.p)
         card_mods.pack(fill="x", pady=(0, 8))
         self._themed_widgets.append(card_mods)
+        self._icard(card_mods, "card_mods_title", "card_mods_sub")
         bm = card_mods.body
 
-        for txt, vals in (
-            ("全开", {k: True for k in MODULE_NAMES}),
-            ("推荐", {"hires": True, "face": True, "eyes": False, "hands": True, "upscale": True}),
-            ("全关", {k: False for k in MODULE_NAMES}),
+        for ikey, txt, vals in (
+            ("btn_all_on", "全开", {k: True for k in MODULE_NAMES}),
+            ("btn_rec", "推荐", {"hires": True, "face": True, "eyes": False, "hands": True, "upscale": True}),
+            ("btn_all_off", "全关", {k: False for k in MODULE_NAMES}),
         ):
             b = GlassButton(card_mods.header_right, text=txt,
                             command=lambda v=vals: self._set_modules(v),
@@ -745,6 +771,7 @@ class App:
                             font_size=8, surface_key="surface", palette=self.p)
             b.pack(side="right", padx=(4, 0))
             self._themed_widgets.append(b)
+            self._ib(b, ikey)
 
         cfg_mods = self.cfg.get("modules") or {}
         mgrid = ttk.Frame(bm, style="Card.TFrame")
@@ -761,6 +788,7 @@ class App:
             )
             tog.grid(row=idx // 3, column=idx % 3, sticky="w", padx=(0, 8), pady=4)
             self._themed_widgets.append(tog)
+            self._ic(tog, f"mod_{key}")
             var.trace_add("write", lambda *_: self._update_module_label())
 
         self.lbl_modules = ttk.Label(bm, text="", style="CardSmall.TLabel", anchor="w")
@@ -770,11 +798,12 @@ class App:
         card_lora = GlassCard(left, title="角色 LoRA", subtitle="Power Lora Loader", palette=self.p)
         card_lora.pack(fill="x", pady=(0, 8))
         self._themed_widgets.append(card_lora)
+        self._icard(card_lora, "card_lora_title", "card_lora_sub")
         bl = card_lora.body
 
         rl1 = ttk.Frame(bl, style="Card.TFrame")
         rl1.pack(fill="x", pady=(0, 7))
-        ttk.Label(rl1, text="选择", style="Card.TLabel").pack(side="left")
+        self._il(ttk.Label(rl1, text="选择", style="Card.TLabel"), "lbl_select").pack(side="left")
         self.var_lora = tk.StringVar(value=self.cfg.get("lora_name", ""))
         self.cbo_lora = ttk.Combobox(rl1, textvariable=self.var_lora, values=[])
         self.cbo_lora.pack(side="left", padx=6, fill="x", expand=True)
@@ -785,10 +814,11 @@ class App:
                               font_size=8, surface_key="surface", palette=self.p)
         btn_ref.pack(side="left")
         self._themed_widgets.append(btn_ref)
+        self._ib(btn_ref, "btn_refresh")
 
         rl2 = ttk.Frame(bl, style="Card.TFrame")
         rl2.pack(fill="x")
-        ttk.Label(rl2, text="强度", style="Card.TLabel").pack(side="left")
+        self._il(ttk.Label(rl2, text="强度", style="Card.TLabel"), "lbl_strength").pack(side="left")
         self.var_lora_strength = tk.StringVar(value=str(self.cfg.get("lora_strength", 1.0)))
         ttk.Spinbox(rl2, from_=0.1, to=2.0, increment=0.05, width=6,
                     textvariable=self.var_lora_strength).pack(side="left", padx=(6, 12))
@@ -797,11 +827,13 @@ class App:
                                command=self._note_pending, palette=self.p)
         chk_lo.pack(side="left")
         self._themed_widgets.append(chk_lo)
+        self._ic(chk_lo, "chk_lora_only")
         btn_tpl = GlassButton(rl2, text="打开模板", command=self.on_open_template,
                               variant="secondary", height=26, min_width=72, radius=9,
                               font_size=8, surface_key="surface", palette=self.p)
         btn_tpl.pack(side="right")
         self._themed_widgets.append(btn_tpl)
+        self._ib(btn_tpl, "btn_open_tpl")
 
         self.lbl_lora_slots = ttk.Label(bl, text="模板里的 LoRA：—", style="CardSmall.TLabel",
                                         anchor="w", justify="left", wraplength=580)
@@ -811,6 +843,7 @@ class App:
         card_pref = GlassCard(left, title="界面与运行偏好", subtitle="动画 · 亚克力 · 画廊 · 删图", palette=self.p)
         card_pref.pack(fill="x", pady=(0, 8))
         self._themed_widgets.append(card_pref)
+        self._icard(card_pref, "card_pref_title", "card_pref_sub")
         bp = card_pref.body
 
         rp1 = ttk.Frame(bp, style="Card.TFrame")
@@ -821,49 +854,53 @@ class App:
                                       command=self._on_toggle_mascot, palette=self.p)
         self.tog_mascot.pack(side="left")
         self._themed_widgets.append(self.tog_mascot)
+        self._ic(self.tog_mascot, "tog_mascot")
 
         self.var_acrylic = tk.BooleanVar(value=bool(self.cfg.get("acrylic_enabled", True)))
         self.tog_acrylic = AppleToggle(rp1, self.var_acrylic, text="磨砂亚克力质感",
                                        command=self._on_toggle_acrylic, palette=self.p)
         self.tog_acrylic.pack(side="left", padx=(16, 0))
         self._themed_widgets.append(self.tog_acrylic)
+        self._ic(self.tog_acrylic, "tog_acrylic")
 
         self.var_preview = tk.BooleanVar(value=bool(self.cfg["preview"]))
         self.tog_preview = AppleToggle(rp1, self.var_preview, text="显示预览",
                                        command=self._on_toggle_preview, palette=self.p)
         self.tog_preview.pack(side="left", padx=(16, 0))
         self._themed_widgets.append(self.tog_preview)
+        self._ic(self.tog_preview, "tog_preview")
 
         rp2 = ttk.Frame(bp, style="Card.TFrame")
         rp2.pack(fill="x", pady=(0, 8))
-        ttk.Label(rp2, text="失败重试", style="Card.TLabel").pack(side="left")
+        self._il(ttk.Label(rp2, text="失败重试", style="Card.TLabel"), "lbl_retry").pack(side="left")
         self.var_retry = tk.StringVar(value=str(self.cfg.get("retry_count", 1)))
         ttk.Spinbox(rp2, from_=0, to=5, width=4, textvariable=self.var_retry).pack(side="left", padx=(6, 4))
-        ttk.Label(rp2, text="次", style="CardMuted.TLabel").pack(side="left", padx=(0, 14))
+        self._il(ttk.Label(rp2, text="次", style="CardMuted.TLabel"), "lbl_times_unit").pack(side="left", padx=(0, 14))
 
-        ttk.Label(rp2, text="超时", style="Card.TLabel").pack(side="left")
+        self._il(ttk.Label(rp2, text="超时", style="Card.TLabel"), "lbl_timeout").pack(side="left")
         self.var_timeout = tk.StringVar(value=str(self.cfg.get("job_timeout", 900)))
         ttk.Spinbox(rp2, from_=60, to=3600, increment=60, width=6,
                     textvariable=self.var_timeout).pack(side="left", padx=(6, 4))
-        ttk.Label(rp2, text="秒", style="CardMuted.TLabel").pack(side="left", padx=(0, 14))
+        self._il(ttk.Label(rp2, text="秒", style="CardMuted.TLabel"), "lbl_sec_unit").pack(side="left", padx=(0, 14))
 
         self.var_shutdown = tk.BooleanVar(value=False)
         chk_sd = AppleCheckbox(rp2, self.var_shutdown, text="完成后自动关机", palette=self.p)
         chk_sd.pack(side="right")
         self._themed_widgets.append(chk_sd)
+        self._ic(chk_sd, "chk_shutdown")
 
         ttk.Frame(bp, style="Hairline.TFrame", height=1).pack(fill="x", pady=(0, 8))
 
         rp3 = ttk.Frame(bp, style="Card.TFrame")
         rp3.pack(fill="x")
-        ttk.Label(rp3, text="画廊上限", style="Card.TLabel").pack(side="left")
+        self._il(ttk.Label(rp3, text="画廊上限", style="Card.TLabel"), "lbl_gal_limit").pack(side="left")
         self.var_gallery_limit = tk.StringVar(value=str(self.cfg.get("gallery_limit", 50)))
         sp_gl = ttk.Spinbox(rp3, from_=5, to=500, increment=10, width=4,
                             textvariable=self.var_gallery_limit, command=self._on_gallery_prefs_change)
         sp_gl.pack(side="left", padx=(5, 3))
         sp_gl.bind("<FocusOut>", lambda _e: self._on_gallery_prefs_change())
         sp_gl.bind("<Return>", lambda _e: self._on_gallery_prefs_change())
-        ttk.Label(rp3, text="张", style="CardMuted.TLabel").pack(side="left", padx=(0, 12))
+        self._il(ttk.Label(rp3, text="张", style="CardMuted.TLabel"), "lbl_imgs_unit").pack(side="left", padx=(0, 12))
         Tooltip(sp_gl, "画廊最多加载并保留的最新成图数量（默认 50 张以防卡顿）")
 
         self.var_del_shared = tk.BooleanVar(value=bool(self.cfg.get("delete_shared", True)))
@@ -871,6 +908,7 @@ class App:
                                command=self._on_gallery_prefs_change, palette=self.p)
         chk_ds.pack(side="left")
         self._themed_widgets.append(chk_ds)
+        self._ic(chk_ds, "chk_del_shared")
         Tooltip(chk_ds, "一键「删龟图」时删除 _Share_ 目录中无 prompts 元数据的共享图（默认开启）")
 
         self.var_del_output = tk.BooleanVar(value=bool(self.cfg.get("delete_output", False)))
@@ -878,6 +916,7 @@ class App:
                                command=self._on_gallery_prefs_change, palette=self.p)
         chk_do.pack(side="left", padx=(12, 0))
         self._themed_widgets.append(chk_do)
+        self._ic(chk_do, "chk_del_output")
         Tooltip(chk_do, "勾选后一键「删龟图」会同时删除 output 目录带 prompts 的原图（默认关闭，保留原图）")
 
         # ---------------- Collapsible 1: 高级 · 路径与服务地址（默认收起） ----------------
@@ -894,11 +933,11 @@ class App:
         self.var_ui = tk.StringVar(value=self.cfg.get("ui_workflow", ""))
         self.var_output_dir = tk.StringVar(value=self.cfg.get("comfy_output_dir", ""))
 
-        self._path_row(adv, 0, "ComfyUI 地址", self.var_server, None, "检测")
-        self._path_row(adv, 1, "TAG 字典", self.var_dict, self._browse_dict, "载入")
-        self._path_row(adv, 2, "API 工作流", self.var_api, self._browse_api, "检查")
-        self._path_row(adv, 3, "界面工作流", self.var_ui, self._browse_ui, None)
-        self._path_row(adv, 4, "output 目录", self.var_output_dir, self._browse_output_dir, None)
+        self._path_row(adv, 0, "ComfyUI 地址", self.var_server, None, "检测", lkey="lbl_server_url", akey="btn_check_srv")
+        self._path_row(adv, 1, "TAG 字典", self.var_dict, self._browse_dict, "载入", lkey="lbl_tag_dict", akey="btn_load_dict")
+        self._path_row(adv, 2, "API 工作流", self.var_api, self._browse_api, "检查", lkey="lbl_api_wf", akey="btn_check_tpl")
+        self._path_row(adv, 3, "界面工作流", self.var_ui, self._browse_ui, None, lkey="lbl_ui_wf")
+        self._path_row(adv, 4, "output 目录", self.var_output_dir, self._browse_output_dir, None, lkey="lbl_output_dir")
 
         # ---------------- Collapsible 2: 批量工具 · 种子 / 起始组 / 跳过（默认收起） ----------------
         self.sec_batch = CollapsibleSection(
@@ -910,7 +949,7 @@ class App:
         bt = self.sec_batch.content
         bt.columnconfigure(1, weight=1)
 
-        ttk.Label(bt, text="种子模式", style="Card.TLabel").grid(row=0, column=0, sticky="w", pady=4)
+        self._il(ttk.Label(bt, text="种子模式", style="Card.TLabel"), "lbl_seed_mode").grid(row=0, column=0, sticky="w", pady=4)
         seed_row = ttk.Frame(bt, style="Card.TFrame")
         seed_row.grid(row=0, column=1, sticky="we", padx=(8, 0), pady=4)
         self.var_seed_mode = tk.StringVar(value=self.cfg.get("seed_mode", "random"))
@@ -920,6 +959,7 @@ class App:
                                     height=26, font_size=8, palette=self.p)
         seg_seed.pack(side="left")
         self._themed_widgets.append(seg_seed)
+        self._iseg(seg_seed, ["seg_seed_rand", "seg_seed_fixed"])
         self.var_fixed_seed = tk.StringVar(value=str(self.cfg.get("fixed_seed", 0)))
         ttk.Entry(seed_row, textvariable=self.var_fixed_seed, width=16).pack(side="left", padx=(8, 4), fill="x", expand=True)
         btn_rnd = GlassButton(seed_row, text="随机", command=lambda: self.var_fixed_seed.set(str(random.randint(1, MAX_COMFY_SEED))),
@@ -927,20 +967,21 @@ class App:
                               surface_key="surface", palette=self.p)
         btn_rnd.pack(side="left")
         self._themed_widgets.append(btn_rnd)
+        self._ib(btn_rnd, "btn_rand_seed")
 
-        ttk.Label(bt, text="从某组开始", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=4)
+        self._il(ttk.Label(bt, text="从某组开始", style="Card.TLabel"), "lbl_start_grp").grid(row=1, column=0, sticky="w", pady=4)
         self.var_start_group = tk.StringVar(value=self.cfg.get("start_group", ""))
         ttk.Entry(bt, textvariable=self.var_start_group).grid(row=1, column=1, sticky="we", padx=(8, 0), pady=4)
 
-        ttk.Label(bt, text="跳过关键词", style="Card.TLabel").grid(row=2, column=0, sticky="w", pady=4)
+        self._il(ttk.Label(bt, text="跳过关键词", style="Card.TLabel"), "lbl_skip_kw").grid(row=2, column=0, sticky="w", pady=4)
         self.var_skip_groups = tk.StringVar(value=self.cfg.get("skip_groups", ""))
         ttk.Entry(bt, textvariable=self.var_skip_groups).grid(row=2, column=1, sticky="we", padx=(8, 0), pady=4)
 
-        ttk.Label(
+        self._il(ttk.Label(
             bt,
             text="说明：起始组可填编号（如 12）或组名子串，将作为本批第 1 组；跳过关键词用逗号分隔。",
             style="CardSmall.TLabel", wraplength=560, justify="left",
-        ).grid(row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        ), "batch_tools_hint").grid(row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
         for v in (self.var_count, self.var_min, self.var_max, self.var_prefix, self.var_lora_strength, self.var_fixed_seed):
             v.trace_add("write", lambda *_: self._note_pending())
@@ -954,32 +995,34 @@ class App:
         self._themed_widgets.append(bar_card)
         bar_top = bar_card.body
 
-        ttk.Label(bar_top, text="预设", style="CardMuted.TLabel").pack(side="left")
+        self._il(ttk.Label(bar_top, text="预设", style="CardMuted.TLabel"), "lbl_preset").pack(side="left")
         self.var_preset = tk.StringVar(value="")
         self.cbo_preset = ttk.Combobox(bar_top, textvariable=self.var_preset,
                                        state="readonly", width=15)
         self.cbo_preset.pack(side="left", padx=(6, 4))
-        for txt, cmd, mw in (
-            ("载入", self.on_load_preset, 46),
-            ("存为预设", self.on_save_preset, 66),
-            ("删除", self.on_delete_preset, 46),
+        for ikey, txt, cmd, mw in (
+            ("btn_load", "载入", self.on_load_preset, 46),
+            ("btn_save_preset", "存为预设", self.on_save_preset, 66),
+            ("btn_delete", "删除", self.on_delete_preset, 46),
         ):
             b = GlassButton(bar_top, text=txt, command=cmd, variant="secondary",
                             height=26, min_width=mw, radius=8, font_size=8,
                             surface_key="surface", palette=self.p)
             b.pack(side="left", padx=(4, 0))
             self._themed_widgets.append(b)
+            self._ib(b, ikey)
 
-        for txt, cmd, mw in (
-            ("写回模板", self.on_save_texts_to_api, 68),
-            ("界面工作流", self.on_load_texts_from_ui, 76),
-            ("从模板读", self.on_load_texts_from_api, 66),
+        for ikey, txt, cmd, mw in (
+            ("btn_write_tpl", "写回模板", self.on_save_texts_to_api, 68),
+            ("btn_from_ui", "界面工作流", self.on_load_texts_from_ui, 76),
+            ("btn_from_tpl", "从模板读", self.on_load_texts_from_api, 66),
         ):
             b = GlassButton(bar_top, text=txt, command=cmd, variant="secondary",
                             height=26, min_width=mw, radius=8, font_size=8,
                             surface_key="surface", palette=self.p)
             b.pack(side="right", padx=(4, 0))
             self._themed_widgets.append(b)
+            self._ib(b, ikey)
 
         grid = ttk.Frame(box)
         grid.pack(fill="both", expand=True)
@@ -999,7 +1042,7 @@ class App:
             hdr = ttk.Frame(pcard.body, style="Card.TFrame")
             hdr.pack(fill="x", pady=(0, 5))
             title_txt = label + ("（抽样·只读）" if key not in EDITABLE_TEXT else "")
-            ttk.Label(hdr, text=title_txt, style="CardBold.TLabel").pack(side="left")
+            self._il(ttk.Label(hdr, text=title_txt, style="CardBold.TLabel"), f"p_{key}").pack(side="left")
 
             len_lbl = ttk.Label(hdr, text="0 字", style="CardMono.TLabel")
             len_lbl.pack(side="right")
@@ -1011,12 +1054,14 @@ class App:
                                     font_size=8, surface_key="surface", palette=self.p)
                 b_clr.pack(side="right", padx=(0, 5))
                 self._themed_widgets.append(b_clr)
+                self._ib(b_clr, "btn_clear")
 
-                b_tpl = GlassButton(hdr, text="模板", command=lambda k=key: self._reload_single_text(k),
+                b_tpl = GlassButton(hdr, text="还原", command=lambda k=key: self._reload_single_text(k),
                                     variant="secondary", height=22, min_width=40, radius=7,
                                     font_size=8, surface_key="surface", palette=self.p)
                 b_tpl.pack(side="right", padx=(0, 4))
                 self._themed_widgets.append(b_tpl)
+                self._ib(b_tpl, "btn_reset")
 
             twrap = ttk.Frame(pcard.body, style="Card.TFrame")
             twrap.pack(fill="both", expand=True)
@@ -1041,8 +1086,8 @@ class App:
 
         foot = ttk.Frame(box)
         foot.pack(fill="x", pady=(5, 0))
-        ttk.Label(foot, text="提示：Ctrl+Enter 可直接开始跑图；留空的段提交时会自动关闭对应段开关。",
-                  style="Small.TLabel").pack(side="left")
+        self._il(ttk.Label(foot, text="提示：Ctrl+Enter 可直接开始跑图；留空的段提交时会自动关闭对应段开关。",
+                           style="Small.TLabel"), "prompt_foot_note").pack(side="left")
         self.lbl_text_len = ttk.Label(foot, text="", style="Small.TLabel")
         self.lbl_text_len.pack(side="right")
 
@@ -1059,6 +1104,7 @@ class App:
             get_gallery_limit=self._get_gallery_limit,
             get_delete_options=lambda: (bool(self.var_del_shared.get()), bool(self.var_del_output.get())),
             get_output_dir=lambda: self.var_output_dir.get().strip(),
+            lang=self.lang,
         )
         paned.add(self.gallery.card, weight=2)
         if gallery_parent is not None:
@@ -1091,6 +1137,7 @@ class App:
         card = GlassCard(paned, title="运行日志", palette=self.p, pad=(12, 9))
         paned.add(card, weight=3)
         self._themed_widgets.append(card)
+        self._icard(card, "card_log_title", None)
         self.card_log = card
 
         hdr_r = card.header_right
@@ -1103,12 +1150,14 @@ class App:
         )
         self.seg_log_filter.pack(side="left", padx=(0, 8))
         self._themed_widgets.append(self.seg_log_filter)
+        self._iseg(self.seg_log_filter, ["log_all", "log_res", "log_err"])
 
         self.var_collapse_stages = tk.BooleanVar(value=bool(self.cfg.get("log_collapse_stages", False)))
         chk_fold = AppleCheckbox(hdr_r, self.var_collapse_stages, text="折叠",
                                  command=self._apply_stage_fold, palette=self.p)
         chk_fold.pack(side="left", padx=(0, 6))
         self._themed_widgets.append(chk_fold)
+        self._ic(chk_fold, "chk_fold")
         Tooltip(chk_fold, "折叠或展开 WebSocket 实时采样进度条行")
 
         b_copy = GlassButton(hdr_r, text="复制", command=self.on_copy_batch_log,
@@ -1116,6 +1165,7 @@ class App:
                              font_size=8, surface_key="surface", palette=self.p)
         b_copy.pack(side="left", padx=(0, 4))
         self._themed_widgets.append(b_copy)
+        self._ib(b_copy, "btn_copy")
         Tooltip(b_copy, "复制当前批次日志到剪贴板")
 
         b_clr = GlassButton(hdr_r, text="清空", command=self.on_clear_log,
@@ -1123,6 +1173,7 @@ class App:
                             font_size=8, surface_key="surface", palette=self.p)
         b_clr.pack(side="left")
         self._themed_widgets.append(b_clr)
+        self._ib(b_clr, "btn_clear")
 
         log_wrap = ttk.Frame(card.body, style="Card.TFrame")
         log_wrap.pack(fill="both", expand=True)
@@ -1136,8 +1187,12 @@ class App:
         vsb.pack(side="right", fill="y")
         self.log.pack(side="left", fill="both", expand=True)
 
-    def _path_row(self, parent, row, label, var, browse, action):
-        ttk.Label(parent, text=label, style="Card.TLabel").grid(row=row, column=0, sticky="w", pady=4)
+    def _path_row(self, parent, row, label, var, browse, action,
+                  *, lkey: str | None = None, akey: str | None = None):
+        lbl = ttk.Label(parent, text=label, style="Card.TLabel")
+        lbl.grid(row=row, column=0, sticky="w", pady=4)
+        if lkey:
+            self._il(lbl, lkey)
         ttk.Entry(parent, textvariable=var).grid(row=row, column=1, sticky="we", padx=(8, 4), pady=4)
         if browse:
             b = GlassButton(parent, text="浏览", command=browse, variant="secondary",
@@ -1145,6 +1200,7 @@ class App:
                             surface_key="surface", palette=self.p)
             b.grid(row=row, column=2, padx=(0, 4))
             self._themed_widgets.append(b)
+            self._ib(b, "btn_browse")
         act_map = {
             "检测": self.on_check_server,
             "载入": lambda: self._load_dictionary(),
@@ -1156,6 +1212,8 @@ class App:
                              surface_key="surface", palette=self.p)
             b2.grid(row=row, column=3)
             self._themed_widgets.append(b2)
+            if akey:
+                self._ib(b2, akey)
         parent.columnconfigure(1, weight=1)
 
     def _bind_shortcuts(self) -> None:
@@ -1200,24 +1258,24 @@ class App:
             self._gpu_busy = False
         self._last_gpu = info
         if not info:
-            self.lbl_ram.configure(text="内存 —")
+            self.lbl_ram.configure(text=f"{self._t('hw_ram')} —")
             self.ram_bar.set_value(0, 100, "info")
-            self.lbl_gpu_name.configure(text="GPU 未检测到")
-            self.lbl_gpu_util.configure(text="占用 —")
+            self.lbl_gpu_name.configure(text=self._t("hw_gpu_none"))
+            self.lbl_gpu_util.configure(text=f"{self._t('hw_util')} —")
             self.gpu_util_bar.set_value(0, 100, "accent")
-            self.lbl_vram_detail.configure(text="显存 —")
+            self.lbl_vram_detail.configure(text=f"{self._t('hw_vram')} —")
             self.vram_bar.set_value(0, 100, "accent")
-            self.lbl_gpu_extra.configure(text="功耗 —")
+            self.lbl_gpu_extra.configure(text=f"{self._t('hw_power')} —")
             return
 
         ram = info.get("ram")
         if ram:
             rpct = float(ram["pct"])
             rcol = "err" if rpct >= 90 else ("warn" if rpct >= 75 else "info")
-            self.lbl_ram.configure(text=f"内存 {ram['used_gb']:.1f}/{ram['total_gb']:.0f}G ({rpct:.0f}%)")
+            self.lbl_ram.configure(text=f"{self._t('hw_ram')} {ram['used_gb']:.1f}/{ram['total_gb']:.0f}G ({rpct:.0f}%)")
             self.ram_bar.set_value(rpct, 100.0, rcol)
         else:
-            self.lbl_ram.configure(text="内存 —")
+            self.lbl_ram.configure(text=f"{self._t('hw_ram')} —")
             self.ram_bar.set_value(0, 100, "info")
 
         self.lbl_gpu_name.configure(text=f"· {info['name']}")
@@ -1225,10 +1283,10 @@ class App:
         util = info.get("util")
         if util is not None:
             ucol = "err" if util >= 95 else ("warn" if util >= 80 else "accent")
-            self.lbl_gpu_util.configure(text=f"占用 {util}%")
+            self.lbl_gpu_util.configure(text=f"{self._t('hw_util')} {util}%")
             self.gpu_util_bar.set_value(float(util), 100.0, ucol)
         else:
-            self.lbl_gpu_util.configure(text="占用 —")
+            self.lbl_gpu_util.configure(text=f"{self._t('hw_util')} —")
             self.gpu_util_bar.set_value(0, 100, "accent")
 
         total_mb = float(info.get("total_mb") or 0)
@@ -1237,19 +1295,19 @@ class App:
             total_gb = total_mb / 1024.0
             pct = float(info["pct"])
             vcol = "err" if pct >= 88 else ("warn" if pct >= 70 else "ok")
-            self.lbl_vram_detail.configure(text=f"显存 {used_gb:.1f}/{total_gb:.0f}G ({pct:.0f}%)")
+            self.lbl_vram_detail.configure(text=f"{self._t('hw_vram')} {used_gb:.1f}/{total_gb:.0f}G ({pct:.0f}%)")
             self.vram_bar.set_value(pct, 100.0, vcol)
         else:
-            self.lbl_vram_detail.configure(text="显存 —")
+            self.lbl_vram_detail.configure(text=f"{self._t('hw_vram')} —")
             self.vram_bar.set_value(0, 100, "ok")
 
         extras = []
         pw, pl = info.get("power_w"), info.get("power_limit_w")
         if pw is not None:
-            extras.append(f"功耗 {pw:.0f}/{pl:.0f}W" if pl else f"功耗 {pw:.0f}W")
+            extras.append(f"{self._t('hw_power')} {pw:.0f}/{pl:.0f}W" if pl else f"{self._t('hw_power')} {pw:.0f}W")
         if info.get("temp") is not None:
             extras.append(f"{info['temp']}°C")
-        self.lbl_gpu_extra.configure(text=" · ".join(extras) if extras else "功耗 —")
+        self.lbl_gpu_extra.configure(text=" · ".join(extras) if extras else f"{self._t('hw_power')} —")
 
     def on_free_vram(self) -> None:
         url = self.var_server.get().strip()
@@ -1397,6 +1455,7 @@ class App:
             template_path=self.var_api.get().strip(),
             current_lora=self.var_lora.get().strip(),
             first_run=first_run,
+            lang=self.lang,
             on_apply=self._on_wizard_apply,
         )
 
@@ -1577,7 +1636,7 @@ class App:
                 highlightthickness=1, highlightbackground=p["border"], highlightcolor=p["accent"],
             )
 
-        self.btn_theme.configure(text="☀ 亮色" if self.theme_name == "dark" else "🌙 暗色")
+        self.btn_theme.configure(text=self._t("btn_theme_light" if self.theme_name == "dark" else "btn_theme_dark"))
         self._apply_window_acrylic()
         self._apply_stage_fold()
         if runtime:
@@ -1592,6 +1651,122 @@ class App:
         self.cfg["theme"] = self.theme_name
         save_config(self.cfg)
         self.apply_theme(runtime=True)
+
+    # ================================================================ Bilingual i18n (ZH / EN)
+    def _t(self, key: str, /, **kw) -> str:
+        return tr(self.lang, key, **kw)
+
+    def _il(self, widget: tk.Widget, key: str):
+        self._i18n_lbls.append((widget, key))
+        return widget
+
+    def _ib(self, btn: GlassButton, key: str):
+        self._i18n_btns.append((btn, key))
+        return btn
+
+    def _ic(self, chk, key: str):
+        self._i18n_chks.append((chk, key))
+        return chk
+
+    def _icard(self, card: GlassCard, title_key: str, sub_key: str | None = None):
+        self._i18n_cards.append((card, title_key, sub_key))
+        return card
+
+    def _iseg(self, seg: SegmentedControl, keys: list[str]):
+        self._i18n_segs.append((seg, keys))
+        return seg
+
+    def toggle_language(self) -> None:
+        self.lang = "en" if self.lang == "zh" else "zh"
+        self.cfg["language"] = self.lang
+        try:
+            save_config(self.cfg)
+            # Sync language preference to sibling SDXL config if it exists
+            sib_cfg = APP_DIR.parent / "SDXL_自动跑图脚本" / "config.json"
+            if sib_cfg.is_file():
+                d = json.loads(sib_cfg.read_text(encoding="utf-8"))
+                if isinstance(d, dict):
+                    d["language"] = self.lang
+                    sib_cfg.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+        self.apply_language()
+
+    def apply_language(self) -> None:
+        L = self.lang
+        self.root.title(self._t("win_title_anima"))
+        self.lbl_app_title.configure(text=self._t("app_title_anima"))
+        if not self.running:
+            self.badge_status.set(self._t("status_ready"), "idle")
+            self.lbl_status.configure(text=self._t("status_wait"))
+        self.btn_gallery_toggle.configure(text=self._t("btn_hide_gallery" if self._gallery_open else "btn_show_gallery"))
+        self.btn_wizard.configure(text=self._t("btn_wizard"))
+        self.btn_theme.configure(text=self._t("btn_theme_light" if self.theme_name == "dark" else "btn_theme_dark"))
+        self.btn_lang.configure(text=self._t("btn_lang_toggle"))
+        self.btn_refresh_gpu.configure(text=self._t("btn_refresh"))
+        self.btn_free_vram.configure(text=self._t("btn_free_vram"))
+
+        # Action dock primary buttons
+        if self.running:
+            self.btn_start.configure(text=self._t("btn_running"))
+            self.btn_pause.configure(text=self._t("btn_resume" if self.paused else "btn_pause"))
+        else:
+            self.btn_start.configure(text=self._t("btn_starting" if self._starting else "btn_start"))
+            self.btn_pause.configure(text=self._t("btn_pause"))
+        self.btn_skip.configure(text=self._t("btn_skip"))
+        self.btn_stop.configure(text=self._t("btn_stop"))
+
+        for w, k in self._i18n_lbls:
+            try:
+                w.configure(text=tr(L, k))
+            except Exception:
+                pass
+        for b, k in self._i18n_btns:
+            try:
+                b.configure(text=tr(L, k))
+            except Exception:
+                pass
+        for c, k in self._i18n_chks:
+            try:
+                c.set_text(tr(L, k))
+            except Exception:
+                pass
+        for card, tk_k, sk_k in self._i18n_cards:
+            try:
+                card.set_header(tr(L, tk_k), tr(L, sk_k) if sk_k else None)
+            except Exception:
+                pass
+        for seg, keys in self._i18n_segs:
+            try:
+                seg.set_labels([tr(L, k) for k in keys])
+            except Exception:
+                pass
+        self.seg_portrait.set_labels([
+            self._t("seg_portrait", w=1024, h=1536),
+            self._t("seg_landscape", w=1536, h=1024),
+        ])
+        self.sec_adv.set_title(self._t("sec_adv_title"))
+        self.sec_batch.set_title(self._t("sec_batch_title"))
+        self.sec_batch.set_subtitle(self._t("sec_batch_sub"))
+
+        # Update workflow & dictionary variant dropdown labels in current language
+        v_key = self._variant_key()
+        self.cbo_variant.configure(values=[self._t(f"var_{k}") for k in VARIANTS])
+        self.var_variant.set(self._t(f"var_{v_key}"))
+
+        dv_key = self._dict_variant_key()
+        self.cbo_dict_variant.configure(values=[self._t(f"dvar_{k}") for k in DICT_VARIANTS])
+        self.var_dict_variant.set(self._t(f"dvar_{dv_key}"))
+
+        self._refresh_variant_label()
+        self._refresh_dict_variant_label()
+        self._refresh_slots_label()
+        self._update_module_label()
+        self._refresh_stats_text()
+        self._update_len_label()
+        self._refresh_topbar_metrics()
+        self._render_gpu_stats(self._last_gpu, keep_busy=self._gpu_busy)
+        self.gallery.set_language(L)
 
     # ================================================================ Batched Log
     def _log(self, text: str, level: str = "info") -> None:
@@ -1668,7 +1843,7 @@ class App:
     def _dict_variant_key(self) -> str:
         label = self.var_dict_variant.get()
         for key, (name, _) in DICT_VARIANTS.items():
-            if name == label:
+            if label in (name, tr("zh", f"dvar_{key}"), tr("en", f"dvar_{key}")):
                 return key
         return "standard"
 
@@ -1695,18 +1870,12 @@ class App:
 
     def _refresh_dict_variant_label(self) -> None:
         key = self._dict_variant_key()
-        tips = {
-            "anima_v3": "tag + 自然语言，服装留状态",
-            "anima_v2": "NSFW全留 · 去身材服装 · 自然语言",
-            "anima": "精简版 · 补光影/镜头/氛围",
-            "standard": "原始精简版 · 纯 tag 串",
-        }
-        self.lbl_dict_variant.configure(text=tips.get(key, ""))
+        self.lbl_dict_variant.configure(text=self._t(f"dtip_{key}") if f"dtip_{key}" in ("dtip_anima_v3", "dtip_anima_v2", "dtip_anima", "dtip_standard") else "")
 
     def _variant_key(self) -> str:
         label = self.var_variant.get()
         for key, (name, _) in VARIANTS.items():
-            if name == label:
+            if label in (name, tr("zh", f"var_{key}"), tr("en", f"var_{key}")):
                 return key
         return "standard"
 
@@ -1734,9 +1903,11 @@ class App:
                     model = (node.get("inputs") or {}).get("unet_name") or ""
                     break
             short_model = Path(model).name if model else "—"
-            self.lbl_variant.configure(text=f"{short_model}｜{info.get('steps')} 步 / CFG {info.get('cfg')}")
+            self.lbl_variant.configure(
+                text=self._t("variant_info", model=short_model, steps=info.get("steps"), cfg=info.get("cfg"))
+            )
         except Exception as exc:
-            self.lbl_variant.configure(text=f"读不到模板：{exc}")
+            self.lbl_variant.configure(text=self._t("variant_err", err=exc))
 
     def _set_modules(self, values: dict) -> None:
         for key, var in self.var_modules.items():
@@ -1746,9 +1917,10 @@ class App:
         self._note_pending()
 
     def _update_module_label(self) -> None:
-        on = [MODULE_NAMES[k] for k, v in self.var_modules.items() if v.get()]
+        on = [self._t(f"mod_{k}") for k, v in self.var_modules.items() if v.get()]
+        sep = ", " if self.lang == "en" else "、"
         self.lbl_modules.configure(
-            text=("已开启：" + "、".join(on)) if on else "已开启：无（只跑基础生成，最快）"
+            text=self._t("mods_enabled", names=sep.join(on)) if on else self._t("mods_none")
         )
 
     def _modules_state(self) -> dict:
@@ -1799,6 +1971,19 @@ class App:
             if hasattr(self, "gallery"):
                 self.gallery._cached_output_dir = Path(path)
 
+    def _refresh_stats_text(self) -> None:
+        s = self._last_dict_stats
+        if not s:
+            self.lbl_stats.configure(text=self._t("dict_unloaded"))
+            return
+        self.lbl_stats.configure(
+            text=self._t(
+                "dict_stats",
+                total=s["total"], action=s["action"], clothing=s["clothing"],
+                r18g=s["r18g"], sec=s["r18g_section"], kw=s["r18g_kw"],
+            )
+        )
+
     def _load_dictionary(self, silent: bool = False) -> bool:
         target_path = self.var_dict.get().strip()
         try:
@@ -1807,13 +1992,12 @@ class App:
         except Exception as exc:
             if not silent:
                 messagebox.showerror("字典读取失败", str(exc))
-            self.lbl_stats.configure(text="字典未载入")
+            self._last_dict_stats = None
+            self._refresh_stats_text()
             return False
         s = pool_stats(self.groups)
-        self.lbl_stats.configure(
-            text=f"字典统计：共 {s['total']} 组｜动作 {s['action']}｜服装 {s['clothing']}｜"
-                 f"R18G/异种 {s['r18g']}（分区 {s['r18g_section']} + 词命中 {s['r18g_kw']}）"
-        )
+        self._last_dict_stats = s
+        self._refresh_stats_text()
         if not silent:
             self._log(f"字典已载入：共 {s['total']} 组（动作 {s['action']} / 服装 {s['clothing']} / R18G {s['r18g']}）", "ok")
         return True
@@ -1840,8 +2024,8 @@ class App:
             total += n
             lbl = self._text_len_labels.get(key)
             if lbl is not None:
-                lbl.configure(text=f"{n} 字")
-        self.lbl_text_len.configure(text=f"总计 {total} 字")
+                lbl.configure(text=self._t("prompt_chars", n=n))
+        self.lbl_text_len.configure(text=self._t("prompt_total_chars", n=total))
 
     def _fill_texts(self, values: dict, source: str, log_it: bool = True) -> None:
         for key, _ in TEXT_SPECS:
@@ -2042,10 +2226,10 @@ class App:
             tpl = load_api_template(self.var_api.get())
             slots = lora_summary(tpl)
         except Exception:
-            self.lbl_lora_slots.configure(text="模板里的 LoRA：读取失败")
+            self.lbl_lora_slots.configure(text=self._t("lora_read_err"))
             return
         if not slots:
-            self.lbl_lora_slots.configure(text="模板里没有 Power Lora Loader 槽位")
+            self.lbl_lora_slots.configure(text=self._t("lora_no_slots"))
             return
         parts = []
         active = ""
@@ -2055,8 +2239,11 @@ class App:
                 short = short[:18] + "…"
             parts.append(f"{key}={short}{'(on)' if on else ''}")
             if on and name and not active:
-                active = f"模板启用：{Path(name).name}（{key}，强度 {strength:g}）"
-        self.lbl_lora_slots.configure(text=(active + "　" if active else "") + "槽位：" + "　".join(parts))
+                active = self._t("lora_active", name=Path(name).name, slot=key, strength=f"{strength:g}")
+        sep = "  " if self.lang == "en" else "　"
+        self.lbl_lora_slots.configure(
+            text=(active + sep if active else "") + self._t("lora_slots_prefix") + sep.join(parts)
+        )
         self._sync_lora_field()
 
     def on_open_template(self):
@@ -2285,6 +2472,7 @@ class App:
         cfg["modules"] = self._modules_state()
         cfg["portrait"] = bool(self.var_portrait.get())
         cfg["theme"] = self.theme_name
+        cfg["language"] = self.lang
         try:
             cfg["extend_count"] = max(1, int(self.var_extend.get() or 10))
         except ValueError:
@@ -2557,10 +2745,10 @@ class App:
 
     def _refresh_topbar_metrics(self) -> None:
         bid = self._batch_id or "—"
-        self.lbl_meta_batch.configure(text=f"批次 {bid}")
-        self.lbl_meta_prog.configure(text=f"｜进度 {self._done_groups}/{self._target_groups} 组 · {self._done_imgs} 张")
+        self.lbl_meta_batch.configure(text=self._t("meta_batch", bid=bid))
+        self.lbl_meta_prog.configure(text=self._t("meta_prog", done=self._done_groups, total=self._target_groups, imgs=self._done_imgs))
         cur = (self._current_group[:18] + "…") if len(self._current_group) > 18 else (self._current_group or "—")
-        self.lbl_meta_cur.configure(text=f"｜当前 {cur}")
+        self.lbl_meta_cur.configure(text=self._t("meta_cur", cur=cur))
 
         if self.running and self._target_groups > 0:
             pct = int(round(100 * self._done_groups / max(1, self._target_groups)))
@@ -2568,15 +2756,15 @@ class App:
             if self._done_groups > 0 and self._started_at > 0:
                 avg = (time.time() - self._started_at) / self._done_groups
                 rem = max(0, self._target_groups - self._done_groups) * avg
-                self.lbl_meta_eta.configure(text=f"｜剩余 {self._format_duration(rem)}")
+                self.lbl_meta_eta.configure(text=self._t("meta_eta", eta=self._format_duration(rem)))
             else:
-                self.lbl_meta_eta.configure(text="｜剩余 计算中…")
+                self.lbl_meta_eta.configure(text=self._t("meta_eta_calc"))
             elapsed = int(max(0, time.time() - self._shot_started_at)) if self._shot_started_at else 0
-            self.lbl_meta_queue.configure(text=f"｜队列 {self._queue_running}跑/{self._queue_pending}等 · {elapsed}s")
+            self.lbl_meta_queue.configure(text=self._t("meta_queue_busy", run=self._queue_running, pend=self._queue_pending, sec=elapsed))
         else:
             self.lbl_prog_pct.configure(text="100%" if self._done_groups and self._done_groups == self._target_groups else "0%")
-            self.lbl_meta_eta.configure(text="｜剩余 —")
-            self.lbl_meta_queue.configure(text="｜队列 空闲")
+            self.lbl_meta_eta.configure(text=self._t("meta_eta", eta="—"))
+            self.lbl_meta_queue.configure(text=self._t("meta_queue_idle"))
 
     def _tick_clock(self) -> None:
         if self._closing:

@@ -4,14 +4,17 @@
 
 # Auto Comfy
 
-**面向本地 ComfyUI 的零依赖桌面端批量自动跑图工具（ANIMA + SDXL 一体版）**
+**简体中文** | [English](README_EN.md)
 
-*Win11 硬件磨砂亚克力质感 · 120Hz iOS 弹簧动效 · 滚轮缩放预览 · 独立零闪烁画廊 · 首启环境体检向导*
+**面向本地 ComfyUI 的零依赖桌面端批量自动跑图工具（ANIMA + SDXL 双引擎 · 中英双语）**
+
+*Win11 硬件磨砂亚克力质感 · 120Hz iOS 弹簧动效 · 中英界面一键实时切换 · 滚轮缩放预览 · 独立零闪烁画廊 · 首启环境体检向导*
 
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D4?style=flat-square&logo=windows)
 ![Python](https://img.shields.io/badge/Python-3.10%2B%20Stdlib%20Only-3776AB?style=flat-square&logo=python)
 ![Dependencies](https://img.shields.io/badge/pip%20install-Zero%20Dependencies-2EA043?style=flat-square)
 ![Workflows](https://img.shields.io/badge/Workflows-ANIMA%20%2B%20SDXL-8957E5?style=flat-square)
+![Language](https://img.shields.io/badge/UI%20Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87%20%7C%20English-E34F26?style=flat-square)
 
 </div>
 
@@ -19,18 +22,24 @@
 
 ## ✨ 界面预览
 
-> 所有预览图均使用全年龄演示样图拍摄，实际支持任意本地 ComfyUI 模型、LoRA 与自定义词典。
+> 所有界面展示图均使用本工具通过本地 ComfyUI + 角色 LoRA（`nanakuni_kotone.safetensors`）实拍生成的 **100% 全年龄（SFW）演示样图** 录制，实际支持任意本地 ComfyUI 模型、LoRA 与自定义词典。
 
-### 🌌 ANIMA 模式 · 深色 Win11 硬件磨砂亚克力
+### 🌌 ANIMA 模式 · 深色 Win11 硬件磨砂亚克力（简体中文）
 左控制栏一屏完整呈现，中栏支持悬浮高清大图与实时日志，右侧为独立通高零闪烁画廊：
 <p align="center">
-  <img src="docs/images/gui_anima_dark.png" alt="Auto Comfy ANIMA 深色磨砂亚克力界面" width="96%" />
+  <img src="docs/images/gui_anima_dark.png" alt="Auto Comfy ANIMA 深色磨砂亚克力界面（简体中文）" width="96%" />
 </p>
 
 ### 🔍 SDXL 模式 · 预览图滚轮缩放（100% ~ 800%）& 字典快切
-鼠标悬停在「最新出图」上直接滚动滚轮，即可以指针为锚点丝滑缩放（实测 106 FPS），左键拖拽平移并带 iOS 橡皮筋边缘回弹，标题栏实时显示缩放比例并支持一键复位：
+鼠标悬停在「最新出图」上直接滚动滚轮，即可以指针为锚点丝滑缩放（实测 106 FPS），左键拖拽平移并带 iOS 橡皮筋边缘回弹，标题栏实时显示缩放比例（如 `165% ↺`）并支持一键复位：
 <p align="center">
-  <img src="docs/images/gui_sdxl_dark.png" alt="Auto Comfy SDXL 界面与 175% 滚轮缩放预览" width="96%" />
+  <img src="docs/images/gui_sdxl_dark.png" alt="Auto Comfy SDXL 界面与 165% 滚轮缩放预览" width="96%" />
+</p>
+
+### 🌐 实时双语切换 · English UI Mode（`EN ↔ 中文`）
+点击顶栏右上角 **`EN` / `中文`** 按钮即可零重启实时切换简体中文与英文界面，涵盖主控台、提示词栏、画廊与环境体检向导，并自动在 ANIMA 与 SDXL 两套版本间同步保存语言偏好：
+<p align="center">
+  <img src="docs/images/gui_en_dark.png" alt="Auto Comfy English Dark Mode UI" width="96%" />
 </p>
 
 ### ☀️ 亮色模式 · Apple 珠光磨砂主题
@@ -52,9 +61,10 @@
 | 模块 | 亮点说明 |
 |---|---|
 | **零第三方依赖 · 无黑框启动** | 100% 纯 Python 标准库（`tkinter` / `ttk` / `ctypes`），**无需 `pip install`**；双击 `启动_Auto_Comfy.bat` 或 `Auto_Comfy.pyw` 直接弹出界面，不附带黑色命令行窗口。 |
-| **ANIMA + SDXL 双引擎集成** | 顶栏左上角 `[ ANIMA \| SDXL ]` 一键无缝切换两套工作流，各自独立保存配置与词典，互不干扰。 |
+| **中英双语一键热切换** | 顶栏内置 **`EN / 中文`** 切换按钮，无需重启即可实时切换完整简体中文与英文 GUI（含画廊与首次体检向导），配置自动同步至 ANIMA 与 SDXL 两套脚本。 |
+| **ANIMA + SDXL 双引擎集成** | 顶栏左上角 `[ ANIMA \| SDXL ]` 一键无缝切换两套工作流，各自独立保存参数与词典，互不干扰。 |
 | **Win11 真·磨砂亚克力 + 120Hz 动效** | 调用 Windows 11 原生 DWM 硬件磨砂合成，自适应 1080p / 2K / 4K 与 100%~200% DPI 缩放并默认居中；引入 1ms 高精度时钟与解析解 iOS 弹簧引擎，照片切换、滚轮缩放、滑块、开关、画廊滚动均达 80~120 FPS 丝滑体验。 |
-| **高清缩放视口 & 零闪烁独立画廊** | 原生 Win32 GDI+ 双三次重采样预览，支持 **100%~800% 滚轮锚点缩放 + 拖拽平移**；右侧画廊采用增量句柄复用（新图入库 0 闪烁），默认上限 50 张（可自定义 5~500 张）。 |
+| **高清缩放视口 & 零闪烁独立画廊** | 原生 Win32 GDI+ 高质量双三次重采样预览，支持 **100%~800% 滚轮锚点缩放 + 拖拽平移**；右侧画廊采用增量句柄复用（新图入库 0 闪烁），默认上限 50 张（可自定义 5~500 张）。 |
 | **一键「删龟图」保护原图** | 遇到画崩废图可一键移入 Windows 回收站；**默认仅删 `_Share_` 无提示词共享图，自动保留 `output` 带词原图**（可在左侧偏好中自由调整是否同时删除原图）。 |
 | **跑图途中热切字典 & 追加任务** | 支持在跑图过程中直接下拉切换词典（HTML / JSON 均兼容）并点击 **`+ 追加`**，自动热切换抽样池从下一组无缝生效；也可不勾选「用最新设置」继续沿用开跑快照。 |
 | **实时硬件遥测监控** | 顶栏实时显示 **内存 RAM**、**显卡占用率 GPU%**、**显存 VRAM**、**显卡功耗 W / TDP** 与 **核心温度 °C**，支持一键 `清理显存`（调用 ComfyUI `/free` 卸载缓存模型）。 |
@@ -83,7 +93,7 @@ cd Auto_Comfy
 
 1. **统一入口（推荐）**：双击根目录 **`启动_Auto_Comfy.bat`** 或直接双击 **`Auto_Comfy.pyw`**。
 2. **单独启动某一套**：也可分别双击 `ANIMA_自动跑图脚本\run_gui.bat` 或 `SDXL_自动跑图脚本\run_gui.bat`。
-3. **可选：打包为独立 `.exe`**（无需用户配置 Python 启动方式）：
+3. **可选：打包为独立 `.exe`**（无需配置 Python 启动方式）：
    ```bat
    pip install pyinstaller
    build_exe.bat
@@ -105,7 +115,7 @@ cd Auto_Comfy
 
 ### 日常批量跑图流程
 
-1. **选择模式**：在窗口左上角点击 **`ANIMA`** 或 **`SDXL`** 切换引擎。
+1. **选择模式与语言**：在窗口左上角点击 **`ANIMA`** 或 **`SDXL`** 切换引擎；右上角点 **`EN` / `中文`** 随时切换界面语言。
 2. **设置基础参数**（「本批跑图」卡片）：
    - **工作流 / 出图模式**：ANIMA 支持 `Turbo`（12 步快出）与 `标准 ANIMA` 切换及 5 个增强模块独立开关；SDXL 支持 `标准（完整 4K）`、`快速（跳过超分）`、`超级快速（仅基础）` 三档速度。
    - **字典切换**：ANIMA 内置 `v3 (JSON·自然语言)` / `v2` / `v1` / `标准 TAG` 四套词典；SDXL 支持顶部直接切换或点击 `切换…` 载入任意自定义 `.html` / `.json` 词典。
@@ -157,21 +167,23 @@ python tag_batch.py 10 --yes --super-fast
 
 ```text
 Auto_Comfy/
+├── README.md                    # 简体中文说明文档
+├── README_EN.md                 # English Documentation
 ├── 启动_Auto_Comfy.bat          # 统一无黑框一键启动脚本（推荐）
 ├── Auto_Comfy.pyw               # 统一无控制台 Python 启动器
 ├── build_exe.bat                # 可选 PyInstaller 打包独立 EXE 脚本
 ├── .gitignore                   # 自动忽略个人 config.json / 运行日志 / 临时预览图
 ├── assets/                      # 应用图标与顶栏 Logo（.ico / .png）
-├── docs/images/                 # README 展示图与高清 Logo
+├── docs/images/                 # 双语 README 展示图与高清 Logo（100% SFW）
 ├── ANIMA_自动跑图脚本/           # ANIMA 版主程序、双工作流模板、4 套词典与小肥鱼帧资源
-│   ├── tag_gui.py / tag_batch.py
+│   ├── tag_gui.py / tag_batch.py / i18n.py
 │   ├── tag_engine.py / tag_workflow.py / tag_catalog.py / tag_ws.py / tag_config.py
 │   ├── ios_anim.py / ui_theme.py / ui_widgets.py / gallery_panel.py
 │   ├── setup_wizard.py / workflow_doctor.py / gpu_monitor.py
 │   ├── workflow_api.json / workflow_turbo_api.json
 │   └── dictionary_anima_v3.json / dictionary_anima_v2.html / dictionary_anima.html / dictionary.html
 └── SDXL_自动跑图脚本/            # SDXL 版主程序、工作流模板、标准词典与小肥鱼帧资源
-    ├── tag_gui.py / tag_batch.py
+    ├── tag_gui.py / tag_batch.py / i18n.py
     ├── tag_engine.py / tag_workflow.py / tag_catalog.py / tag_ws.py / tag_config.py
     ├── ios_anim.py / ui_theme.py / ui_widgets.py / gallery_panel.py
     ├── setup_wizard.py / workflow_doctor.py / gpu_monitor.py

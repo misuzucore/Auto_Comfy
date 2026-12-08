@@ -59,6 +59,7 @@ def default_config() -> dict:
         "prefix": "auto",
         "preview": True,
         "theme": "dark",
+        "language": "zh",
         "acrylic_enabled": True,
         "mascot_enabled": True,
         "lora_name": "",
@@ -124,6 +125,7 @@ def load_config() -> dict:
     if not isinstance(cfg.get("prompt_presets"), dict):
         cfg["prompt_presets"] = {}
     cfg["mascot_enabled"] = bool(cfg.get("mascot_enabled", True))
+    cfg["language"] = "en" if str(cfg.get("language", "zh")).lower() == "en" else "zh"
     cfg["acrylic_enabled"] = bool(cfg.get("acrylic_enabled", True))
     cfg["delete_shared"] = bool(cfg.get("delete_shared", True))
     cfg["delete_output"] = bool(cfg.get("delete_output", False))

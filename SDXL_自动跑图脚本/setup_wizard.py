@@ -18,6 +18,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 from typing import Callable
 
+from i18n import tr
 from ui_theme import MONO_FONT, UI_FONT, apply_window_icon, apply_window_material
 from ui_widgets import AppleCheckbox, GlassButton, GlassCard, StatusBadge
 from workflow_doctor import DoctorReport, diagnose_environment, format_doctor_report
@@ -49,7 +50,9 @@ class SetupWizardDialog:
     def __init__(self, parent: tk.Tk, *, app_dir: Path, palette: dict[str, str],
                  dark: bool, server_url: str, template_path: str | Path,
                  current_lora: str, first_run: bool = False,
+                 lang: str = "zh",
                  on_apply: Callable[[str, str], None]) -> None:
+        self.lang = "en" if lang == "en" else "zh"
         self.parent = parent
         self.app_dir = app_dir
         self.p = palette
@@ -61,10 +64,11 @@ class SetupWizardDialog:
         self._q: queue.Queue[DoctorReport] = queue.Queue()
         self._closed = False
         self._after_ids: list[str] = []
+        self._default_lora_label = "(Use template default)" if self.lang == "en" else "（跟随模板默认）"
 
         dlg = tk.Toplevel(parent)
         self.dlg = dlg
-        dlg.title("首次配置向导 · ComfyUI 环境与节点体检" if first_run else "ComfyUI 环境与节点体检向导")
+        dlg.title(tr(self.lang, "wiz_win_title_first" if first_run else "wiz_win_title"))
         dlg.geometry("840x780")
         dlg.minsize(720, 680)
         dlg.configure(bg=palette["bg"])
@@ -85,18 +89,17 @@ class SetupWizardDialog:
         hb = head.body
         r_top = ttk.Frame(hb, style="Card.TFrame")
         r_top.pack(fill="x")
-        ttk.Label(r_top, text="ComfyUI 连接配置 & 节点/模型完整性体检", style="Section.TLabel").pack(side="left")
-        self.badge = StatusBadge(r_top, text="等待检测", state="idle", surface_key="surface", palette=palette)
+        ttk.Label(r_top, text=tr(self.lang, "wiz_hero_title"), style="Section.TLabel").pack(side="left")
+        self.badge = StatusBadge(r_top, text=tr(self.lang, "wiz_badge_checking"), state="idle", surface_key="surface", palette=palette)
         self.badge.pack(side="right")
         ttk.Label(
             hb,
-            text="请输入你的本机 ComfyUI 接口地址（默认如 http://127.0.0.1:8188 或 http://127.0.0.1:10721），"
-                 "系统将自动检测内置工作流所需的全部自定义节点、模型与 LoRA 是否完整。",
+            text=tr(self.lang, "wiz_hero_desc"),
             style="CardSmall.TLabel", wraplength=690, justify="left",
         ).pack(fill="x", pady=(5, 0))
 
         # Step 1: Server URL Card
-        c1 = GlassCard(wrap, title="① ComfyUI 本地接口地址", pad=(14, 10), radius=14, palette=palette)
+        c1 = GlassCard(wrap, title=tr(self.lang, "wiz_step1"), pad=(14, 10), radius=14, palette=palette)
         c1.pack(fill="x", pady=(0, 10))
         b1 = c1.body
         r1 = ttk.Frame(b1, style="Card.TFrame")
@@ -105,18 +108,18 @@ class SetupWizardDialog:
         ent = ttk.Entry(r1, textvariable=self.var_url)
         ent.pack(side="left", fill="x", expand=True, padx=(0, 8))
         ent.bind("<Return>", lambda _e: self.run_check())
-        self.btn_check = GlassButton(r1, text="连接并体检", command=self.run_check,
-                                     variant="accent", height=30, min_width=102, radius=10,
+        self.btn_check = GlassButton(r1, text=tr(self.lang, "wiz_btn_check"), command=self.run_check,
+                                     variant="accent", height=30, min_width=108, radius=10,
                                      font_size=9, bold=True, surface_key="surface", palette=palette)
         self.btn_check.pack(side="left")
 
         self.var_sync = tk.BooleanVar(value=True)
-        AppleCheckbox(b1, self.var_sync, text="同步保存此 ComfyUI 地址到 SDXL 和 ANIMA 两套脚本",
+        AppleCheckbox(b1, self.var_sync, text=tr(self.lang, "wiz_sync_both"),
                       palette=palette).pack(anchor="w", pady=(7, 0))
 
         # Step 2: Diagnostics Result Card
-        c2 = GlassCard(wrap, title="② 工作流节点与模型体检报告",
-                       subtitle=f"模板：{self.template_path.name}",
+        c2 = GlassCard(wrap, title=tr(self.lang, "wiz_step2"),
+                       subtitle=tr(self.lang, "wiz_tpl_sub", name=self.template_path.name),
                        pad=(14, 10), radius=14, palette=palette)
         c2.pack(fill="both", expand=True, pady=(0, 10))
         b2 = c2.body
@@ -142,40 +145,41 @@ class SetupWizardDialog:
         guide_row.pack(fill="x", pady=(8, 0))
         ttk.Label(
             guide_row,
-            text="提示：若有缺失节点/模型，点「打开 ComfyUI 网页端」后在界面顶部打开 Manager 安装缺失节点，再点「重新检测」。",
+            text=tr(self.lang, "wiz_hint_mgr"),
             style="CardSmall.TLabel", wraplength=690, justify="left",
         ).pack(anchor="w")
 
         # Step 3: Quick LoRA Selector
-        c3 = GlassCard(wrap, title="③ 选择你的角色 LoRA（可选）",
-                       subtitle="不选则沿用工作流模板默认设置",
+        c3 = GlassCard(wrap, title=tr(self.lang, "wiz_step3"),
+                       subtitle=tr(self.lang, "wiz_step3_sub"),
                        pad=(14, 9), radius=14, palette=palette)
         c3.pack(fill="x", pady=(0, 10))
         r3 = ttk.Frame(c3.body, style="Card.TFrame")
         r3.pack(fill="x")
-        ttk.Label(r3, text="角色 LoRA", style="Card.TLabel").pack(side="left")
-        self.var_lora = tk.StringVar(value=current_lora or "（跟随模板默认）")
-        self.cbo_lora = ttk.Combobox(r3, textvariable=self.var_lora, values=["（跟随模板默认）"])
+        ttk.Label(r3, text=tr(self.lang, "wiz_lbl_lora"), style="Card.TLabel").pack(side="left")
+        self.var_lora = tk.StringVar(value=current_lora or self._default_lora_label)
+        self.cbo_lora = ttk.Combobox(r3, textvariable=self.var_lora, values=[self._default_lora_label])
         self.cbo_lora.pack(side="left", fill="x", expand=True, padx=(8, 0))
 
         # Bottom Action Bar
         foot = ttk.Frame(wrap)
         foot.pack(fill="x")
-        GlassButton(foot, text="打开 ComfyUI 网页端", command=self._open_comfy_web,
-                    variant="secondary", height=34, min_width=156, radius=10,
+        GlassButton(foot, text=tr(self.lang, "wiz_btn_web"), command=self._open_comfy_web,
+                    variant="secondary", height=34, min_width=148, radius=10,
                     font_size=8, surface_key="bg", palette=palette).pack(side="left")
-        GlassButton(foot, text="工作流目录", command=self._open_wf_dir,
+        GlassButton(foot, text=tr(self.lang, "wiz_btn_dir"), command=self._open_wf_dir,
                     variant="secondary", height=34, min_width=94, radius=10,
                     font_size=8, surface_key="bg", palette=palette).pack(side="left", padx=(6, 0))
-        GlassButton(foot, text="复制清单", command=self._copy_report,
-                    variant="secondary", height=34, min_width=82, radius=10,
+        GlassButton(foot, text=tr(self.lang, "wiz_btn_copy"), command=self._copy_report,
+                    variant="secondary", height=34, min_width=86, radius=10,
                     font_size=8, surface_key="bg", palette=palette).pack(side="left", padx=(6, 0))
 
-        GlassButton(foot, text="保存并进入主界面", command=self._on_finish,
+        GlassButton(foot, text=tr(self.lang, "wiz_btn_save_enter" if first_run else "wiz_btn_save_apply"),
+                    command=self._on_finish,
                     variant="accent", height=34, min_width=144, radius=10,
                     font_size=9, bold=True, surface_key="bg", palette=palette).pack(side="right")
-        GlassButton(foot, text="重新检测", command=self.run_check,
-                    variant="secondary", height=34, min_width=82, radius=10,
+        GlassButton(foot, text=tr(self.lang, "wiz_btn_recheck"), command=self.run_check,
+                    variant="secondary", height=34, min_width=84, radius=10,
                     font_size=8, surface_key="bg", palette=palette).pack(side="right", padx=(0, 6))
 
         self._after_ids.append(self.dlg.after(150, self._poll_queue))
@@ -207,11 +211,11 @@ class SetupWizardDialog:
         if not url.startswith(("http://", "https://")):
             url = "http://" + url
             self.var_url.set(url)
-        self.badge.set("正在体检…", "idle")
-        self.btn_check.configure(state="disabled", text="检测中…")
-        self._set_report_text(f"正在连接 {url} 并扫描工作流节点与模型，请稍候…")
+        self.badge.set(tr(self.lang, "wiz_badge_checking"), "idle")
+        self.btn_check.configure(state="disabled", text=tr(self.lang, "wiz_badge_checking"))
+        self._set_report_text(tr(self.lang, "wiz_scanning"))
         chosen_lora = self.var_lora.get().strip()
-        if chosen_lora == "（跟随模板默认）":
+        if chosen_lora in ("（跟随模板默认）", "(Use template default)"):
             chosen_lora = ""
 
         def work():
@@ -234,20 +238,20 @@ class SetupWizardDialog:
 
     def _apply_report(self, rep: DoctorReport) -> None:
         self._report = rep
-        self.btn_check.configure(state="normal", text="连接并体检")
+        self.btn_check.configure(state="normal", text=tr(self.lang, "wiz_btn_check"))
         if not rep.server_ok:
-            self.badge.set("未连接 ComfyUI", "error")
+            self.badge.set(tr(self.lang, "wiz_badge_unreach"), "error")
         elif rep.missing_nodes or rep.missing_models or rep.template_errors:
             n_miss = len(rep.missing_nodes) + len(rep.missing_models) + len(rep.template_errors)
-            self.badge.set(f"缺少 {n_miss} 项依赖", "warn")
+            self.badge.set(tr(self.lang, "wiz_badge_miss", n=n_miss), "warn")
         elif rep.missing_loras:
-            self.badge.set("需切换 LoRA", "warn")
+            self.badge.set("LoRA?" if self.lang == "en" else "需切换 LoRA", "warn")
         else:
-            self.badge.set("环境全部就绪", "ok")
+            self.badge.set(tr(self.lang, "wiz_badge_ok"), "ok")
 
         self._set_report_text(format_doctor_report(rep))
         if rep.available_loras:
-            vals = ["（跟随模板默认）"] + rep.available_loras
+            vals = [self._default_lora_label] + rep.available_loras
             self.cbo_lora.configure(values=vals)
 
     def _open_comfy_web(self) -> None:
@@ -285,7 +289,7 @@ class SetupWizardDialog:
         if not url.startswith(("http://", "https://")):
             url = "http://" + url
         lora = self.var_lora.get().strip()
-        if lora == "（跟随模板默认）":
+        if lora in ("（跟随模板默认）", "(Use template default)"):
             lora = ""
         if self.var_sync.get():
             _sync_url_to_sibling(self.app_dir, url)
