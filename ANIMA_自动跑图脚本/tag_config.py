@@ -76,6 +76,9 @@ def default_config() -> dict:
         "log_collapse_stages": False,
         "prompt_presets": {},
         "texts": {},
+        "node_overrides": {},
+        "variant_overrides": {"standard": {}, "turbo": {}},
+        "comfy_sync_workflow": "",
     }
 
 
@@ -124,6 +127,17 @@ def load_config() -> dict:
         cfg["texts"] = {}
     if not isinstance(cfg.get("prompt_presets"), dict):
         cfg["prompt_presets"] = {}
+    if not isinstance(cfg.get("node_overrides"), dict):
+        cfg["node_overrides"] = {}
+    vo = cfg.get("variant_overrides")
+    if not isinstance(vo, dict):
+        vo = {"standard": {}, "turbo": {}}
+    else:
+        for vk in VARIANTS:
+            if not isinstance(vo.get(vk), dict):
+                vo[vk] = {}
+    cfg["variant_overrides"] = vo
+    cfg["comfy_sync_workflow"] = str(cfg.get("comfy_sync_workflow") or "")
     cfg["mascot_enabled"] = bool(cfg.get("mascot_enabled", True))
     cfg["language"] = "en" if str(cfg.get("language", "zh")).lower() == "en" else "zh"
     cfg["acrylic_enabled"] = bool(cfg.get("acrylic_enabled", True))

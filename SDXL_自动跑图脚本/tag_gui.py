@@ -40,12 +40,15 @@ from tag_workflow import (
     MAX_COMFY_SEED,
     apply_texts,
     canvas_sizes,
+    effective_template,
     load_api_template,
     lora_summary,
     template_summary,
     ui_text_defaults,
     validate_template,
 )
+from workflow_doctor import diagnose_environment
+from workflow_studio import WorkflowStudioDialog
 from ui_theme import (
     ACRYLIC_IMAGE_KEY,
     MONO_FONT,
@@ -163,6 +166,7 @@ class App:
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
         self._logo_img = apply_window_icon(self.root, APP_DIR)
         self._wizard_dlg: SetupWizardDialog | None = None
+        self._studio_dlg: WorkflowStudioDialog | None = None
         self._left_w_job: str | None = None
         self._left_sr_job: str | None = None
         self._left_last_w = 0
@@ -375,6 +379,14 @@ class App:
         self.btn_gallery_toggle.pack(side="left", padx=(0, 6))
         self._themed_widgets.append(self.btn_gallery_toggle)
         Tooltip(self.btn_gallery_toggle, "显示或隐藏右侧独立画廊栏")
+
+        self.btn_studio = GlassButton(top_right, text="工作流/模型",
+                                      command=self.open_workflow_studio,
+                                      variant="ghost", height=30, min_width=86, radius=15,
+                                      font_size=8, surface_key="glass", palette=self.p)
+        self.btn_studio.pack(side="left", padx=(0, 6))
+        self._themed_widgets.append(self.btn_studio)
+        Tooltip(self.btn_studio, "打开工作流与模型中心：一键在 ComfyUI 网页端查看/修改底模与节点参数，保存后自动同步回 GUI")
 
         self.btn_wizard = GlassButton(top_right, text="环境体检",
                                       command=lambda: self.open_setup_wizard(first_run=False),
@@ -621,7 +633,7 @@ class App:
 
         # 快速切换字典栏（支持跑图途中随时切字典 + 追加热生效）
         dict_row = ttk.Frame(b1, style="Card.TFrame")
-        dict_row.pack(fill="x", pady=(0, 8))
+        dict_row.pack(fill="x", pady=(0, 6))
         self._il(ttk.Label(dict_row, text="字典", style="CardMuted.TLabel"), "lbl_dict").pack(side="left")
         self.var_dict_quick = tk.StringVar(value="")
         self.cbo_dict_quick = ttk.Combobox(dict_row, textvariable=self.var_dict_quick,
@@ -636,6 +648,20 @@ class App:
         self._themed_widgets.append(btn_pick_dict)
         self._ib(btn_pick_dict, "btn_switch_dict")
         Tooltip(btn_pick_dict, "选择其它 HTML / JSON 字典文件（跑图途中可随时切换）")
+
+        # SDXL 底模与节点快捷条（支持直接改底模或同步 ComfyUI 网页端修改）
+        mod_row = ttk.Frame(b1, style="Card.TFrame")
+        mod_row.pack(fill="x", pady=(0, 8))
+        self._il(ttk.Label(mod_row, text="底模", style="CardMuted.TLabel"), "lbl_base_model").pack(side="left")
+        self.lbl_base_model = ttk.Label(mod_row, text="—", style="CardSmall.TLabel")
+        self.lbl_base_model.pack(side="left", padx=(6, 6), fill="x", expand=True)
+        btn_edit_mod = GlassButton(mod_row, text="改底模/节点", command=self.open_workflow_studio,
+                                   variant="secondary", height=24, min_width=76, radius=8,
+                                   font_size=8, surface_key="surface", palette=self.p)
+        btn_edit_mod.pack(side="right")
+        self._themed_widgets.append(btn_edit_mod)
+        self._ib(btn_edit_mod, "btn_edit_models")
+        Tooltip(btn_edit_mod, "检查/修改本机 SDXL 底模、超分、检测器与采样参数，或打开 ComfyUI 网页端可视化编辑并同步")
 
         ttk.Frame(b1, style="Hairline.TFrame", height=1).pack(fill="x", pady=(0, 8))
 
@@ -1403,6 +1429,95 @@ class App:
             return
         self.on_close()
 
+    def _active_node_overrides(self) -> dict[str, dict]:
+        no = self.cfg.get("node_overrides")
+        if isinstance(no, dict):
+            return {str(k): dict(v) for k, v in no.items() if isinstance(v, dict) and v}
+        return {}
+
+    def _refresh_base_model_label(self) -> None:
+        if not hasattr(self, "lbl_base_model"):
+            return
+        try:
+            raw_tpl = load_api_template(self.var_api.get())
+            ov = self._active_node_overrides()
+            tpl = effective_template(raw_tpl, ov)
+            info = template_summary(tpl)
+            model = ""
+            for node in tpl.values():
+                if node.get("class_type") == "CheckpointLoaderSimple":
+                    model = (node.get("inputs") or {}).get("ckpt_name") or ""
+                    break
+            short_model = Path(model).name if model else "—"
+            mark = " ★" if ov else ""
+            self.lbl_base_model.configure(
+                text=self._t("variant_info", model=short_model, steps=info.get("steps"), cfg=info.get("cfg")) + mark
+            )
+        except Exception as exc:
+            self.lbl_base_model.configure(text=self._t("variant_err", err=exc))
+
+    def open_workflow_studio(self) -> None:
+        if self._closing:
+            return
+        if self._studio_dlg is not None:
+            try:
+                if self._studio_dlg.dlg.winfo_exists():
+                    self._studio_dlg.dlg.lift()
+                    return
+            except Exception:
+                pass
+        cur_texts = {k: self._text_get(k) for k in EDITABLE_TEXT if k in self.texts}
+        try:
+            lstr = float(self.var_lora_strength.get() or 1.0)
+        except ValueError:
+            lstr = 1.0
+        self._studio_dlg = WorkflowStudioDialog(
+            self.root,
+            app_dir=APP_DIR,
+            app_mode=APP_MODE,
+            palette=self.p,
+            dark=(self.theme_name == "dark"),
+            server_url=self.var_server.get().strip(),
+            template_path=self.var_api.get().strip(),
+            node_overrides=self._active_node_overrides(),
+            current_texts=cur_texts,
+            current_lora=self.var_lora.get().strip(),
+            current_lora_strength=lstr,
+            last_sync_workflow=str(self.cfg.get("comfy_sync_workflow") or ""),
+            lang=self.lang,
+            on_apply=self._on_studio_apply,
+        )
+
+    def _on_studio_apply(self, overrides: dict, synced_texts: dict,
+                         synced_lora: str | None, synced_lora_strength: float | None,
+                         sync_wf_name: str) -> None:
+        self._studio_dlg = None
+        clean_ov = {str(k): dict(v) for k, v in (overrides or {}).items() if isinstance(v, dict) and v}
+        self.cfg["node_overrides"] = clean_ov
+        if sync_wf_name:
+            self.cfg["comfy_sync_workflow"] = sync_wf_name
+        if synced_texts:
+            self._fill_texts(synced_texts, f"ComfyUI（{sync_wf_name or '工作流'}）", log_it=True)
+        if synced_lora:
+            self.var_lora.set(synced_lora)
+            self._lora_touched = True
+            if synced_lora_strength is not None:
+                self.var_lora_strength.set(f"{float(synced_lora_strength):g}")
+        self._collect_config()
+        try:
+            save_config(self.cfg)
+        except Exception:
+            pass
+        self._refresh_base_model_label()
+        self._refresh_slots_label()
+        self._note_pending()
+        n_ov = sum(len(v) for v in clean_ov.values())
+        self._log(
+            f"工作流与模型参数已同步（当前覆盖 {n_ov} 项参数）"
+            if n_ov else "工作流与模型参数已恢复为模板默认",
+            "ok",
+        )
+
     def open_setup_wizard(self, first_run: bool = False) -> None:
         if self._closing:
             return
@@ -1424,6 +1539,8 @@ class App:
             first_run=first_run,
             on_apply=self._on_wizard_apply,
             lang=self.lang,
+            node_overrides=self._active_node_overrides(),
+            on_open_studio=self.open_workflow_studio,
         )
 
     def _on_wizard_apply(self, server_url: str, lora_name: str) -> None:
@@ -1662,6 +1779,7 @@ class App:
             self.badge_status.set(self._t("status_ready"), "idle")
             self.lbl_status.configure(text=self._t("status_wait"))
         self.btn_gallery_toggle.configure(text=self._t("btn_hide_gallery" if self._gallery_open else "btn_show_gallery"))
+        self.btn_studio.configure(text=self._t("btn_workflow_studio"))
         self.btn_wizard.configure(text=self._t("btn_wizard"))
         self.btn_theme.configure(text=self._t("btn_theme_light" if self.theme_name == "dark" else "btn_theme_dark"))
         self.btn_lang.configure(text=self._t("btn_lang_toggle"))
@@ -1712,6 +1830,7 @@ class App:
         self.sec_batch.set_subtitle(self._t("sec_batch_sub"))
 
         self._update_speed_hint()
+        self._refresh_base_model_label()
         self._refresh_slots_label()
         self._refresh_stats_text()
         self._update_len_label()
@@ -1898,6 +2017,7 @@ class App:
         path = filedialog.askopenfilename(title="选择 API 格式工作流 json", filetypes=[("JSON", "*.json")])
         if path:
             self.var_api.set(path)
+            self._refresh_base_model_label()
             self._update_adv_subtitle()
             self.on_check_template()
 
@@ -2270,40 +2390,47 @@ class App:
                 checks.append(("✓", f"GPU 显存：{gpu['name']} 剩余 {free_gb:.1f}/{total_gb:.1f} GB"))
 
         if srv_ok and tpl:
-            try:
-                ckpts = set(client.checkpoint_list())
-                if ckpts:
-                    missing = [
-                        (n.get("inputs") or {}).get("ckpt_name")
-                        for n in tpl.values()
-                        if n.get("class_type") == "CheckpointLoaderSimple"
-                        and (n.get("inputs") or {}).get("ckpt_name")
-                        and (n.get("inputs") or {}).get("ckpt_name") not in ckpts
-                    ]
-                    if missing:
-                        msg = f"主模型不存在：{', '.join(missing)}"
-                        errors.append(msg)
-                        checks.append(("✗", msg))
-                    else:
-                        checks.append(("✓", "主模型文件：存在"))
-            except ComfyError:
-                warnings.append("未能读取主模型列表（跳过模型校验）")
+            chosen = (cfg.get("lora_name") or "").strip()
+            target_lora = chosen or self._active_lora()[0]
+            rep = diagnose_environment(
+                cfg["server_url"],
+                cfg["api_template"],
+                override_lora=target_lora,
+                timeout=8.0,
+                node_overrides=cfg.get("node_overrides"),
+            )
+            if rep.missing_nodes:
+                miss_names = ", ".join(m["class_type"] for m in rep.missing_nodes[:4])
+                msg = f"缺失自定义节点（{len(rep.missing_nodes)} 项）：{miss_names}"
+                errors.append(msg)
+                checks.append(("✗", msg))
+            else:
+                checks.append(("✓", f"工作流节点：所需 {rep.total_node_types} 类节点全部已安装"))
 
-            try:
-                loras = set(client.lora_list())
-                chosen = (cfg.get("lora_name") or "").strip()
-                target_lora = chosen or self._active_lora()[0]
-                if loras and target_lora:
-                    if target_lora not in loras:
-                        msg = f"LoRA 文件不存在：{target_lora}"
-                        errors.append(msg)
-                        checks.append(("✗", msg))
-                    else:
-                        checks.append(("✓", f"角色 LoRA：{Path(target_lora).name} 存在"))
-                elif not target_lora:
-                    checks.append(("✓", "角色 LoRA：未指定覆盖（跟随模板）"))
-            except ComfyError:
-                warnings.append("未能读取 LoRA 列表（跳过 LoRA 校验）")
+            if rep.missing_models:
+                for mm in rep.missing_models:
+                    sug = f"（本机检测到相近模型：{mm['suggestion']}）" if mm.get("suggestion") else ""
+                    msg = f"[{mm['kind']}] 名称不匹配：{mm['name']}{sug}"
+                    errors.append(msg)
+                    checks.append(("✗", msg))
+            else:
+                checks.append(("✓", "底模 / 超分 / 检测器：全部精确匹配"))
+
+            if rep.invalid_params:
+                for ip in rep.invalid_params[:4]:
+                    msg = f"节点 #{ip['node_id']} {ip['field']}={ip['value']} 不在 ComfyUI 列表内"
+                    errors.append(msg)
+                    checks.append(("✗", msg))
+
+            if rep.missing_loras:
+                for lr in rep.missing_loras:
+                    msg = f"LoRA 文件不存在：{lr}"
+                    errors.append(msg)
+                    checks.append(("✗", msg))
+            elif target_lora:
+                checks.append(("✓", f"角色 LoRA：{Path(target_lora).name} 存在"))
+            else:
+                checks.append(("✓", "角色 LoRA：未指定覆盖（跟随模板）"))
 
         return checks, errors, warnings
 
@@ -2316,7 +2443,13 @@ class App:
             lines.extend(f"⚠  {w}" for w in warnings)
         body = "\n".join(lines)
         if errors:
-            messagebox.showerror(title, body)
+            has_model_err = any(("名称不匹配" in e or "不在 ComfyUI" in e or "模型" in e) for e in errors)
+            if has_model_err:
+                prompt = body + "\n\n是否立即打开「工作流与模型中心」手动改选本机已下载的模型（或从 ComfyUI 同步）？"
+                if messagebox.askyesno(title, prompt):
+                    self.open_workflow_studio()
+            else:
+                messagebox.showerror(title, body)
         elif warnings:
             messagebox.showwarning(title, body)
         else:
@@ -2459,6 +2592,7 @@ class App:
             if value != (base.get(key) or "").strip():
                 texts[key] = value
         cfg["texts"] = texts
+        cfg["node_overrides"] = self._active_node_overrides()
         return cfg
 
     def _build_settings(self, count: int) -> RunSettings:
@@ -2485,6 +2619,7 @@ class App:
             lora_name=cfg.get("lora_name", ""),
             lora_strength=float(cfg.get("lora_strength") or 1.0),
             lora_only=bool(cfg.get("lora_only", True)),
+            node_overrides=self._active_node_overrides(),
             job_timeout=int(cfg.get("job_timeout") or 900),
             retry_count=int(cfg.get("retry_count", 1)),
             start_group=cfg.get("start_group", ""),

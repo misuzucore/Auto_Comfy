@@ -298,6 +298,29 @@ def slug(text: str, limit: int = 40) -> str:
     return (text or "group")[:limit]
 
 
+def apply_node_overrides(api: dict, overrides: dict | None) -> dict:
+    """将用户在「工作流与模型中心」或 ComfyUI 同步得到的节点参数覆盖写入工作流。"""
+    if not overrides or not isinstance(overrides, dict):
+        return api
+    for nid, fields in overrides.items():
+        node = api.get(str(nid))
+        if not isinstance(node, dict) or not isinstance(fields, dict):
+            continue
+        inputs = node.setdefault("inputs", {})
+        for k, v in fields.items():
+            # 不覆盖连线引用（除非显式传入非 None 标量或 Power Lora 字典）
+            if isinstance(inputs.get(k), list) and not isinstance(v, list):
+                continue
+            inputs[k] = copy.deepcopy(v)
+    return api
+
+
+def effective_template(template: dict, overrides: dict | None = None) -> dict:
+    """返回套用了 node_overrides 后的有效工作流副本（不修改磁盘模板文件）。"""
+    api = copy.deepcopy(template)
+    return apply_node_overrides(api, overrides)
+
+
 def build_prompt(
     template: dict,
     *,
@@ -312,10 +335,12 @@ def build_prompt(
     lora_strength: float = 1.0,
     lora_only: bool = False,
     lora_slot: str | None = None,
+    node_overrides: dict | None = None,
     nodes: dict | None = None,
 ) -> dict:
     nodes = nodes or DEFAULT_NODES
     api = copy.deepcopy(template)
+    apply_node_overrides(api, node_overrides)
 
     apply_texts(api, texts or {}, nodes)
 

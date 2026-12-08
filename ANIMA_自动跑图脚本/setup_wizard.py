@@ -51,6 +51,8 @@ class SetupWizardDialog:
                  dark: bool, server_url: str, template_path: str | Path,
                  current_lora: str, first_run: bool = False,
                  lang: str = "zh",
+                 node_overrides: dict | None = None,
+                 on_open_studio: Callable[[], None] | None = None,
                  on_apply: Callable[[str, str], None]) -> None:
         self.lang = "en" if lang == "en" else "zh"
         self.parent = parent
@@ -58,6 +60,8 @@ class SetupWizardDialog:
         self.p = palette
         self.dark = dark
         self.template_path = Path(template_path)
+        self.node_overrides = dict(node_overrides or {})
+        self.on_open_studio = on_open_studio
         self.on_apply = on_apply
         self.first_run = first_run
         self._report: DoctorReport | None = None
@@ -165,8 +169,12 @@ class SetupWizardDialog:
         foot = ttk.Frame(wrap)
         foot.pack(fill="x")
         GlassButton(foot, text=tr(self.lang, "wiz_btn_web"), command=self._open_comfy_web,
-                    variant="secondary", height=34, min_width=148, radius=10,
+                    variant="secondary", height=34, min_width=142, radius=10,
                     font_size=8, surface_key="bg", palette=palette).pack(side="left")
+        if self.on_open_studio is not None:
+            GlassButton(foot, text=tr(self.lang, "wiz_btn_models"), command=self._jump_to_studio,
+                        variant="secondary", height=34, min_width=116, radius=10,
+                        font_size=8, surface_key="bg", palette=palette).pack(side="left", padx=(6, 0))
         GlassButton(foot, text=tr(self.lang, "wiz_btn_dir"), command=self._open_wf_dir,
                     variant="secondary", height=34, min_width=94, radius=10,
                     font_size=8, surface_key="bg", palette=palette).pack(side="left", padx=(6, 0))
@@ -219,7 +227,8 @@ class SetupWizardDialog:
             chosen_lora = ""
 
         def work():
-            rep = diagnose_environment(url, self.template_path, override_lora=chosen_lora, timeout=8.0)
+            rep = diagnose_environment(url, self.template_path, override_lora=chosen_lora,
+                                       timeout=8.0, node_overrides=self.node_overrides)
             self._q.put(rep)
 
         threading.Thread(target=work, daemon=True).start()
@@ -241,18 +250,27 @@ class SetupWizardDialog:
         self.btn_check.configure(state="normal", text=tr(self.lang, "wiz_btn_check"))
         if not rep.server_ok:
             self.badge.set(tr(self.lang, "wiz_badge_unreach"), "error")
-        elif rep.missing_nodes or rep.missing_models or rep.template_errors:
-            n_miss = len(rep.missing_nodes) + len(rep.missing_models) + len(rep.template_errors)
+        elif rep.missing_nodes or rep.missing_models or rep.invalid_params or rep.template_errors:
+            n_miss = len(rep.missing_nodes) + len(rep.missing_models) + len(rep.invalid_params) + len(rep.template_errors)
             self.badge.set(tr(self.lang, "wiz_badge_miss", n=n_miss), "warn")
         elif rep.missing_loras:
             self.badge.set("LoRA?" if self.lang == "en" else "需切换 LoRA", "warn")
         else:
             self.badge.set(tr(self.lang, "wiz_badge_ok"), "ok")
 
-        self._set_report_text(format_doctor_report(rep))
+        self._set_report_text(format_doctor_report(rep, lang=self.lang))
         if rep.available_loras:
             vals = [self._default_lora_label] + rep.available_loras
             self.cbo_lora.configure(values=vals)
+
+    def _jump_to_studio(self) -> None:
+        cb = self.on_open_studio
+        self._on_finish()
+        if cb is not None:
+            try:
+                self.parent.after(40, cb)
+            except Exception:
+                pass
 
     def _open_comfy_web(self) -> None:
         url = self.var_url.get().strip() or "http://127.0.0.1:8188"

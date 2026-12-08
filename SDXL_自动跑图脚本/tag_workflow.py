@@ -325,6 +325,28 @@ def apply_texts(api: dict, texts: dict, nodes: dict | None = None) -> dict:
     return api
 
 
+def apply_node_overrides(api: dict, overrides: dict | None) -> dict:
+    """将用户在「工作流与模型中心」或 ComfyUI 同步得到的节点参数覆盖写入工作流。"""
+    if not overrides or not isinstance(overrides, dict):
+        return api
+    for nid, fields in overrides.items():
+        node = api.get(str(nid))
+        if not isinstance(node, dict) or not isinstance(fields, dict):
+            continue
+        inputs = node.setdefault("inputs", {})
+        for k, v in fields.items():
+            if isinstance(inputs.get(k), list) and not isinstance(v, list):
+                continue
+            inputs[k] = copy.deepcopy(v)
+    return api
+
+
+def effective_template(template: dict, overrides: dict | None = None) -> dict:
+    """返回套用了 node_overrides 后的有效工作流副本（不修改磁盘模板文件）。"""
+    api = copy.deepcopy(template)
+    return apply_node_overrides(api, overrides)
+
+
 def build_prompt(
     template: dict,
     *,
@@ -340,11 +362,13 @@ def build_prompt(
     lora_only: bool = False,
     lora_slot: str | None = None,
     texts: dict | None = None,
+    node_overrides: dict | None = None,
     nodes: dict | None = None,
 ) -> dict:
     """复制模板并写入本次的 tag 串 / 种子 / 文件名前缀。"""
     nodes = nodes or DEFAULT_NODES
     api = copy.deepcopy(template)
+    apply_node_overrides(api, node_overrides)
 
     _set_text(api, nodes["action"], action_text)
 

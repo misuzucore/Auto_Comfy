@@ -48,6 +48,12 @@ Toggle seamlessly between Dark Frosted Acrylic and Light Pearl themes from the t
   <img src="docs/images/gui_light_mode.png" alt="Auto Comfy Light Frosted Pearl Theme" width="96%" />
 </p>
 
+### 🧩 Workflow & Model Studio · ComfyUI Visual Graph & Live Sync
+Eliminates the classic *"nodes passed check, but running throws a model-not-found error"* headache when local Checkpoint / UNET / Upscaler filenames or subfolders differ from the template. Click **`Workflow`** in the top bar (or **`Models`** on the batch card) to inspect every model loader & node parameter live against ComfyUI, fix mismatched filenames in 1 click with **`✦ Auto-Match Models`**, OR click **`↗ Open in ComfyUI Web`** to push the graph into ComfyUI, edit visually, press `Ctrl+S`, and click **`↻ Sync from ComfyUI`** to pull all changes back into the GUI:
+<p align="center">
+  <img src="docs/images/gui_workflow_studio.png" alt="Workflow and Model Studio with ComfyUI Bidirectional Sync" width="84%" />
+</p>
+
 ### 🩺 First-Run Setup Wizard & ComfyUI Dependency Doctor
 Automatically guides you through connecting your local ComfyUI server and scans every custom node, checkpoint, UNET, CLIP, VAE, upscaler, detector, and LoRA required by the bundled workflows — reporting missing packages with direct GitHub links for ComfyUI Manager:
 <p align="center">
@@ -61,6 +67,7 @@ Automatically guides you through connecting your local ComfyUI server and scans 
 | Area | Highlights |
 |---|---|
 | **Zero Dependencies · Windowless Launch** | Built 100% on the Python standard library (`tkinter` / `ttk` / `ctypes`) — **no `pip install` needed**. Launch via `启动_Auto_Comfy.bat` or `Auto_Comfy.pyw` with zero console window. |
+| **Workflow & Model Studio · ComfyUI Sync** | Strictly validates every Checkpoint, UNET, CLIP, VAE, V3 `COMBO` Upscaler, Detector, and enum parameter against ComfyUI with **1-click fuzzy Auto-Match**; also pushes the active workflow straight to ComfyUI Web so you can edit visually, press `Ctrl+S`, and sync changes right back to the GUI. |
 | **Live Bilingual UI (`EN ↔ 中文`)** | One-click topbar toggle switches every card, button, prompt header, gallery control, and setup wizard between English and Simplified Chinese on the fly, persisted and synced across both editions. |
 | **Unified ANIMA + SDXL Suite** | Switch seamlessly between **ANIMA** (Turbo / Standard + 5 independent enhancement module toggles) and **SDXL** (4K Standard / Fast / Ultra Fast) via the top-left `[ ANIMA \| SDXL ]` pill. |
 | **Win11 Hardware Acrylic & 120Hz iOS Motion** | Native Windows 11 DWM acrylic backdrop, DPI-aware auto-centered geometry (1080p / 2K / 4K at 100%–200% scaling), 1ms high-res timer (`winmm`), and analytic `CASpringAnimation` physics across image transitions, zoom, toggles, segmented pills, and inertial scrolling. |
@@ -179,14 +186,14 @@ Auto_Comfy/
 │   ├── tag_gui.py / tag_batch.py / i18n.py
 │   ├── tag_engine.py / tag_workflow.py / tag_catalog.py / tag_ws.py / tag_config.py
 │   ├── ios_anim.py / ui_theme.py / ui_widgets.py / gallery_panel.py
-│   ├── setup_wizard.py / workflow_doctor.py / gpu_monitor.py
+│   ├── setup_wizard.py / workflow_doctor.py / workflow_sync.py / workflow_studio.py / gpu_monitor.py
 │   ├── workflow_api.json / workflow_turbo_api.json
 │   └── dictionary_anima_v3.json / dictionary_anima_v2.html / dictionary_anima.html / dictionary.html
 └── SDXL_自动跑图脚本/            # SDXL edition app, workflow, dictionary & mascot frames
     ├── tag_gui.py / tag_batch.py / i18n.py
     ├── tag_engine.py / tag_workflow.py / tag_catalog.py / tag_ws.py / tag_config.py
     ├── ios_anim.py / ui_theme.py / ui_widgets.py / gallery_panel.py
-    ├── setup_wizard.py / workflow_doctor.py / gpu_monitor.py
+    ├── setup_wizard.py / workflow_doctor.py / workflow_sync.py / workflow_studio.py / gpu_monitor.py
     ├── workflow_api.json
     └── dictionary.html
 ```
@@ -197,9 +204,10 @@ Auto_Comfy/
 
 1. **`启动_Auto_Comfy.bat` reports `pythonw.exe` not found?**
    - Install official Python 3.10+ (checking `tcl/tk and IDLE` and `Add Python to PATH`), or set the `COMFY_PYTHONW` environment variable to point to your ComfyUI embedded `pythonw.exe`.
-2. **How do I use my own checkpoint, sampler, or workflow wiring?**
-   - To switch Character LoRAs only: click **`Refresh`** in the **Character LoRA** card and select from the dropdown.
-   - To customize the underlying graph: edit your workflow in ComfyUI Web, click **Export (API Format)**, and overwrite `workflow_api.json` (or `workflow_turbo_api.json`) while keeping the `①~⑥` prompt node titles/IDs intact.
+2. **Node check passed, but generation errors on a missing model / How do I switch SDXL Checkpoint or ANIMA UNET?**
+   - This happens when your local model filename or subfolder differs slightly from the bundled template.
+   - **Fastest fix**: Click **`Workflow`** in the top bar (or **`Models`** on the main card), click **`✦ Auto-Match Models`** or select your installed model from the live dropdown, then click **`✓ Save & Sync GUI`**.
+   - **Visual edit in ComfyUI Web**: Inside **Workflow & Model Studio**, click **`↗ Open in ComfyUI Web`**, open the pushed workflow from ComfyUI's **Workflows** sidebar, edit any model/sampler node and press `Ctrl+S`, then return and click **`↻ Sync from ComfyUI`**.
 3. **One-click Delete says local file not found?**
    - Auto Comfy auto-detects ComfyUI's `output` directory via the server API. For custom launches, expand **`Advanced · Paths & Server`** on the left and set **`Output Dir`** once.
 4. **How do I reduce memory usage for large galleries?**

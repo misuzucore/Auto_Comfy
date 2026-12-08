@@ -169,9 +169,16 @@ class ComfyClient:
     def _object_input_choices(self, node_type: str, field_name: str) -> list[str]:
         data = self.get_json(f"/object_info/{node_type}")
         node = data.get(node_type) or {}
-        spec = ((node.get("input") or {}).get("required") or {}).get(field_name)
-        if isinstance(spec, list) and spec and isinstance(spec[0], list):
-            return [str(x) for x in spec[0]]
+        inp = node.get("input") or {}
+        for grp in ("required", "optional"):
+            spec = (inp.get(grp) or {}).get(field_name)
+            if isinstance(spec, list) and spec:
+                if isinstance(spec[0], list):
+                    return [str(x) for x in spec[0]]
+                if spec[0] == "COMBO" and len(spec) > 1 and isinstance(spec[1], dict):
+                    opts = spec[1].get("options")
+                    if isinstance(opts, list):
+                        return [str(x) for x in opts]
         return []
 
     def lora_list(self) -> list[str]:
@@ -217,6 +224,7 @@ class RunSettings:
     lora_strength: float = 1.0
     lora_only: bool = True
     lora_slot: str = ""
+    node_overrides: dict = field(default_factory=dict)
     job_timeout: int = 900
     retry_count: int = 1
     start_group: str = ""
@@ -434,8 +442,11 @@ class BatchRunner:
                         f"{m}{'开' if m in on else '关'}" for m in changed_mods))
             if bool(new.portrait) != bool(s.portrait):
                 detail.append("竖图" if new.portrait else "横图")
+            if dict(new.node_overrides or {}) != dict(s.node_overrides or {}):
+                detail.append("模型/节点参数")
 
             s.texts = dict(new.texts or {})
+            s.node_overrides = {str(k): dict(v) for k, v in (new.node_overrides or {}).items() if isinstance(v, dict)}
             s.lora_name = new.lora_name
             s.lora_strength = new.lora_strength
             s.lora_only = new.lora_only
@@ -692,6 +703,7 @@ class BatchRunner:
                         lora_only=bool(s.lora_only),
                         lora_slot=(s.lora_slot or None),
                         texts=s.texts,
+                        node_overrides=s.node_overrides,
                         nodes=s.nodes,
                     )
                     max_attempts = 1 + max(0, int(s.retry_count))

@@ -48,6 +48,12 @@
   <img src="docs/images/gui_light_mode.png" alt="Auto Comfy 亮色珠光主题" width="96%" />
 </p>
 
+### 🧩 工作流与模型中心 · ComfyUI 可视化编辑 & 双向同步
+解决「节点检测通过、但本地底模/超分文件名与模板不一致导致跑图报错」的痛点：顶栏一键打开 **「工作流/模型」** 即可实时读取本机 ComfyUI 的全部底模（SDXL Checkpoint / ANIMA UNET）、CLIP、VAE、超分、检测器与采样参数，支持 **一键自动智能匹配**；也可点击 **「↗ 在 ComfyUI 界面打开编辑」** 直接推送工作流到 ComfyUI 网页端可视化修改并 `Ctrl+S` 保存，回到 GUI 点击 **「↻ 从 ComfyUI 同步」** 即可自动同步所有底模与节点参数：
+<p align="center">
+  <img src="docs/images/gui_workflow_studio.png" alt="工作流与模型中心与 ComfyUI 双向同步" width="84%" />
+</p>
+
 ### 🩺 首次启动向导 · ComfyUI 节点与模型依赖自动体检
 首次启动自动引导填写本机 ComfyUI 地址，扫描内置工作流所需全部自定义节点、模型与 LoRA；若检测到缺失插件包，直接给出对应插件名与 GitHub 地址，支持一键打开 ComfyUI 网页端通过 Manager 安装：
 <p align="center">
@@ -61,6 +67,7 @@
 | 模块 | 亮点说明 |
 |---|---|
 | **零第三方依赖 · 无黑框启动** | 100% 纯 Python 标准库（`tkinter` / `ttk` / `ctypes`），**无需 `pip install`**；双击 `启动_Auto_Comfy.bat` 或 `Auto_Comfy.pyw` 直接弹出界面，不附带黑色命令行窗口。 |
+| **工作流与模型中心 · ComfyUI 双向同步** | 顶栏一键检查全部模型（底模 / UNET / CLIP / VAE / V3 COMBO 超分 / 检测器）与节点详细参数，支持**严格精确校验 + 一键智能匹配相近模型名**；更可一键推送当前工作流到 ComfyUI 网页端可视化修改，`Ctrl+S` 保存后一键同步回 GUI，免手动导出 API JSON。 |
 | **中英双语一键热切换** | 顶栏内置 **`EN / 中文`** 切换按钮，无需重启即可实时切换完整简体中文与英文 GUI（含画廊与首次体检向导），配置自动同步至 ANIMA 与 SDXL 两套脚本。 |
 | **ANIMA + SDXL 双引擎集成** | 顶栏左上角 `[ ANIMA \| SDXL ]` 一键无缝切换两套工作流，各自独立保存参数与词典，互不干扰。 |
 | **Win11 真·磨砂亚克力 + 120Hz 动效** | 调用 Windows 11 原生 DWM 硬件磨砂合成，自适应 1080p / 2K / 4K 与 100%~200% DPI 缩放并默认居中；引入 1ms 高精度时钟与解析解 iOS 弹簧引擎，照片切换、滚轮缩放、滑块、开关、画廊滚动均达 80~120 FPS 丝滑体验。 |
@@ -179,14 +186,14 @@ Auto_Comfy/
 │   ├── tag_gui.py / tag_batch.py / i18n.py
 │   ├── tag_engine.py / tag_workflow.py / tag_catalog.py / tag_ws.py / tag_config.py
 │   ├── ios_anim.py / ui_theme.py / ui_widgets.py / gallery_panel.py
-│   ├── setup_wizard.py / workflow_doctor.py / gpu_monitor.py
+│   ├── setup_wizard.py / workflow_doctor.py / workflow_sync.py / workflow_studio.py / gpu_monitor.py
 │   ├── workflow_api.json / workflow_turbo_api.json
 │   └── dictionary_anima_v3.json / dictionary_anima_v2.html / dictionary_anima.html / dictionary.html
 └── SDXL_自动跑图脚本/            # SDXL 版主程序、工作流模板、标准词典与小肥鱼帧资源
     ├── tag_gui.py / tag_batch.py / i18n.py
     ├── tag_engine.py / tag_workflow.py / tag_catalog.py / tag_ws.py / tag_config.py
     ├── ios_anim.py / ui_theme.py / ui_widgets.py / gallery_panel.py
-    ├── setup_wizard.py / workflow_doctor.py / gpu_monitor.py
+    ├── setup_wizard.py / workflow_doctor.py / workflow_sync.py / workflow_studio.py / gpu_monitor.py
     ├── workflow_api.json
     └── dictionary.html
 ```
@@ -197,9 +204,10 @@ Auto_Comfy/
 
 1. **双击 `启动_Auto_Comfy.bat` 提示找不到 `pythonw.exe`？**
    - 请安装官方 Python 3.10+（安装向导中勾选 `tcl/tk and IDLE` 与 `Add Python to PATH`），或设置环境变量 `COMFY_PYTHONW` 指向 ComfyUI 内置 Python 目录下的 `pythonw.exe`。
-2. **如何替换成自己的大模型、采样器或节点连线？**
-   - 仅切换角色 LoRA：直接在主界面「角色 LoRA」卡片点 `刷新` 下拉挑选即可。
-   - 修改底层模型或连线：在 ComfyUI 网页端修改完毕后，使用 **导出（API 格式）** 覆盖对应目录下的 `workflow_api.json`（或 `workflow_turbo_api.json`），保持 `①~⑥` 文本节点与采样节点标题/编号一致即可。
+2. **检测节点通过但一跑图就报错 / 如何替换底模（SDXL Checkpoint / ANIMA UNET）和采样参数？**
+   - 常见原因是本机已下载底模/超分模型，但文件名或子目录路径与默认模板不完全一致。
+   - **最快方式**：点击顶栏 **`工作流/模型`**（或卡片里的 **`改底模/节点`**），直接点 **`✦ 自动智能匹配模型`** 或下拉改选你本机的模型，点 **`✓ 保存并同步到 GUI`** 立即生效（不破坏原模板文件）。
+   - **可视化在 ComfyUI 修改**：在「工作流与模型中心」点击 **`↗ 在 ComfyUI 界面打开编辑`** → 在 ComfyUI 网页端左侧 `Workflows` 打开刚推送的工作流 → 修改底模/节点参数并按 `Ctrl+S` 保存 → 回到 GUI 点 **`↻ 从 ComfyUI 同步`** 即可同步所有修改！
 3. **「删龟图」提示找不到本地文件怎么办？**
    - 默认会自动通过 ComfyUI 接口侦测 `output` 目录；如果你的 ComfyUI 启动方式较为特殊，只需展开左侧「高级 · 路径与服务地址」，在 **`output 目录`** 手动选一次 ComfyUI 的输出目录即可永久生效。
 4. **如何调整默认画廊数量以节省内存？**
