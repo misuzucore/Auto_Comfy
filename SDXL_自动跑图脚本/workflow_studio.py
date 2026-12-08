@@ -24,7 +24,7 @@ from tag_workflow import (
     effective_template,
     load_api_template,
 )
-from ui_theme import MONO_FONT, UI_FONT, apply_window_icon, apply_window_material
+from ui_theme import MONO_FONT, UI_FONT, apply_window_icon, apply_window_material, get_dpi_scale, get_work_area
 from ui_widgets import GlassButton, GlassCard, SegmentedControl, StatusBadge, Tooltip
 from workflow_doctor import DoctorReport, diagnose_environment, extract_input_choices
 from workflow_sync import (
@@ -108,13 +108,14 @@ class WorkflowStudioDialog:
         dlg = tk.Toplevel(parent)
         self.dlg = dlg
         dlg.title(_s(self.lang, "工作流与模型中心 · ComfyUI 同步", "Workflow & Model Studio · ComfyUI Sync"))
-        sw, sh = dlg.winfo_screenwidth(), dlg.winfo_screenheight()
-        w = min(1040, max(820, int(sw * 0.62)))
-        h = min(820, max(680, int(sh * 0.78)))
-        x = max(20, (sw - w) // 2)
-        y = max(20, (sh - h) // 2 - 16)
+        scale = get_dpi_scale(parent)
+        wa_l, wa_t, wa_w, wa_h = get_work_area(parent)
+        w = min(int(wa_w * 0.88), max(920, int(round(980 * scale))))
+        h = min(int(wa_h * 0.86), max(680, int(round(760 * scale))))
+        x = wa_l + max(12, (wa_w - w) // 2)
+        y = wa_t + max(12, (wa_h - h) // 2)
         dlg.geometry(f"{w}x{h}+{x}+{y}")
-        dlg.minsize(780, 620)
+        dlg.minsize(min(w, max(820, int(round(780 * scale)))), min(h, max(580, int(round(580 * scale)))))
         dlg.configure(bg=palette["bg"])
         dlg.transient(parent)
         dlg.protocol("WM_DELETE_WINDOW", self._on_cancel)
@@ -206,8 +207,10 @@ class WorkflowStudioDialog:
 
         ttk.Label(br1, text=_s(L, "同步工作流", "Workflow"), style="CardMuted.TLabel").pack(side="left")
         self.var_sync_wf = tk.StringVar(value=self._last_sync_wf)
-        self.cbo_sync_wf = ttk.Combobox(br1, textvariable=self.var_sync_wf, values=[self._default_wf_name], width=28)
+        self.cbo_sync_wf = ttk.Combobox(br1, textvariable=self.var_sync_wf, values=[self._default_wf_name], width=16)
         self.cbo_sync_wf.pack(side="left", fill="x", expand=True, padx=(6, 8))
+        self.cbo_sync_wf.bind("<MouseWheel>", lambda _e: "break")
+        self.cbo_sync_wf.bind("<<ComboboxSelected>>", lambda _e: self.cbo_sync_wf.selection_clear())
 
         self.btn_sync_comfy = GlassButton(
             br1,
@@ -241,11 +244,11 @@ class WorkflowStudioDialog:
             bridge.body,
             text=_s(
                 L,
-                "提示：如果朋友遇到「节点检测通过但一跑图报错」，通常是本机底模/超分/检测器文件名与模板不一致——在下方下拉框改选或点「自动匹配」即可秒修！",
-                "Tip: If preflight passes nodes but generation fails, a local model filename usually differs from the template — pick it below or click 'Auto-Match'!",
+                "可直接在下方改选本机模型，或推送至 ComfyUI 网页端修改并 Ctrl+S 保存后同步回本界面。",
+                "Select local models below, or push to ComfyUI Web, edit & press Ctrl+S, then sync back here.",
             ),
             style="CardSmall.TLabel",
-            wraplength=920,
+            wraplength=1160,
             justify="left",
         )
         self.lbl_bridge_status.pack(fill="x", pady=(6, 0))
@@ -670,8 +673,12 @@ class WorkflowStudioDialog:
             cbo = ttk.Combobox(ctrl_line, textvariable=var, values=combo_vals)
             cbo.pack(side="left", fill="x", expand=True)
 
-            def _on_pick(_e=None, _nid=nid, _fld=fld, _var=var, _ch=choices, _def=mn["template_default"]):
+            def _on_pick(_e=None, _nid=nid, _fld=fld, _var=var, _ch=choices, _def=mn["template_default"], _cbo=cbo):
                 val = _var.get().strip()
+                try:
+                    _cbo.selection_clear()
+                except Exception:
+                    pass
                 self._set_override_val(_nid, _fld, val)
                 ovr = (str(_nid) in self._draft_overrides and _fld in self._draft_overrides[str(_nid)])
                 self._update_model_row_badge(_nid, _fld, val, _ch, ovr, _def)
@@ -681,6 +688,8 @@ class WorkflowStudioDialog:
             cbo.bind("<<ComboboxSelected>>", _on_pick)
             cbo.bind("<FocusOut>", _on_pick)
             cbo.bind("<Return>", _on_pick)
+            # 防止在模型列表中滚轮滚动页面时误触发 Combobox 切换模型
+            cbo.bind("<MouseWheel>", lambda e: (self._on_models_wheel(e), "break")[1])
 
             sug = mn.get("suggestion") or ""
             if (not exact_ok) and sug:
@@ -790,7 +799,8 @@ class WorkflowStudioDialog:
 
             if choices:
                 w = ttk.Combobox(grid, textvariable=var, values=choices, state="readonly", width=18)
-                w.bind("<<ComboboxSelected>>", _commit)
+                w.bind("<<ComboboxSelected>>", lambda e, _fn=_commit, _w=w: (_w.selection_clear(), _fn(e)))
+                w.bind("<MouseWheel>", lambda e: (self._on_models_wheel(e), "break")[1])
             else:
                 w = ttk.Entry(grid, textvariable=var, width=10)
                 w.bind("<FocusOut>", _commit)
@@ -893,9 +903,10 @@ class WorkflowStudioDialog:
                     cvals.insert(0, str(val))
                 cb = ttk.Combobox(self._d_inner, textvariable=sv, values=cvals)
                 cb.grid(row=idx, column=1, sticky="we", pady=3)
-                cb.bind("<<ComboboxSelected>>", lambda _e, fn=_apply_scalar: fn())
+                cb.bind("<<ComboboxSelected>>", lambda _e, fn=_apply_scalar, _cb=cb: (_cb.selection_clear(), fn()))
                 cb.bind("<Return>", lambda _e, fn=_apply_scalar: fn())
                 cb.bind("<FocusOut>", lambda _e, fn=_apply_scalar: fn())
+                cb.bind("<MouseWheel>", lambda _e: "break")
             else:
                 sv = tk.StringVar(value=str(val))
                 self._detail_vars[(nid, fk)] = (sv, val)

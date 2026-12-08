@@ -529,6 +529,7 @@ def configure_ttk_styles(root: tk.Tk, theme_name: str, acrylic: bool = True) -> 
     style.configure(
         "TEntry",
         fieldbackground=p["entry"], foreground=p["fg"], insertcolor=p["fg"],
+        selectbackground=p["sel_bg"], selectforeground=p["sel_fg"],
         bordercolor=p["border"], lightcolor=p["border"], darkcolor=p["border"],
         padding=(8, 5),
     )
@@ -537,6 +538,7 @@ def configure_ttk_styles(root: tk.Tk, theme_name: str, acrylic: bool = True) -> 
     style.configure(
         "TSpinbox",
         fieldbackground=p["entry"], foreground=p["fg"], arrowcolor=p["muted"],
+        selectbackground=p["sel_bg"], selectforeground=p["sel_fg"],
         background=p["elevated"], bordercolor=p["border"],
         lightcolor=p["border"], darkcolor=p["border"], padding=(6, 4),
     )
@@ -545,6 +547,7 @@ def configure_ttk_styles(root: tk.Tk, theme_name: str, acrylic: bool = True) -> 
     style.configure(
         "TCombobox",
         fieldbackground=p["entry"], foreground=p["fg"], arrowcolor=p["muted"],
+        selectbackground=p["sel_bg"], selectforeground=p["sel_fg"],
         background=p["elevated"], bordercolor=p["border"],
         lightcolor=p["border"], darkcolor=p["border"], padding=(7, 4),
     )
@@ -552,8 +555,29 @@ def configure_ttk_styles(root: tk.Tk, theme_name: str, acrylic: bool = True) -> 
         "TCombobox",
         fieldbackground=[("readonly", p["entry"]), ("disabled", p["surface_alt"])],
         foreground=[("readonly", p["fg"]), ("disabled", p["subtle"])],
+        selectbackground=[("focus", p["sel_bg"]), ("!focus", p["entry"])],
+        selectforeground=[("focus", p["sel_fg"]), ("!focus", p["fg"])],
         bordercolor=[("focus", p["accent"])],
     )
+
+    style.configure(
+        "Treeview",
+        background=p["well"], fieldbackground=p["well"], foreground=p["fg"],
+        bordercolor=p["border"], lightcolor=p["border"], darkcolor=p["border"],
+        rowheight=26, font=(UI_FONT, 9),
+    )
+    style.map(
+        "Treeview",
+        background=[("selected", p["sel_bg"])],
+        foreground=[("selected", p["sel_fg"])],
+    )
+    style.configure(
+        "Treeview.Heading",
+        background=p["elevated"], foreground=p["fg"], bordercolor=p["border"],
+        lightcolor=p["elevated"], darkcolor=p["elevated"],
+        font=(UI_FONT, 8, "bold"), padding=(8, 5), relief="flat",
+    )
+    style.map("Treeview.Heading", background=[("active", p["elevated_hover"])])
 
     style.configure(
         "TScrollbar",
