@@ -71,15 +71,18 @@ def rotate_log_file(log_path: Path, max_bytes: int = LOG_MAX_BYTES,
 
 
 def append_jsonl(log_path: str | Path | None, row: dict) -> None:
-    """线程安全地追加一条 JSONL 记录（含按大小自动滚动）。"""
+    """线程安全地追加一条 JSONL 记录（含按大小自动滚动；磁盘满/无权时不阻断主流程）。"""
     if not log_path:
         return
     p = Path(log_path)
     payload = {"time": datetime.now().isoformat(timespec="seconds"), **row}
     with _GLOBAL_LOG_LOCK:
-        rotate_log_file(p)
-        with p.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        try:
+            rotate_log_file(p)
+            with p.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        except OSError:
+            pass
 
 
 class ComfyClient:
@@ -243,6 +246,34 @@ def effective_aspect_mode(s: RunSettings) -> str:
     if am in ("portrait", "landscape", "random"):
         return am
     return "portrait" if bool(getattr(s, "portrait", True)) else "landscape"
+
+
+def format_comfy_execution_error(entry: dict) -> str:
+    """从 ComfyUI /history 报错条目中提取真正的节点异常原因（不再被 execution_cached 截断）。"""
+    messages = (entry.get("status") or {}).get("messages") or []
+    exec_err = None
+    for item in messages:
+        if isinstance(item, list) and len(item) >= 2 and item[0] == "execution_error" and isinstance(item[1], dict):
+            exec_err = item[1]
+    if exec_err:
+        nid = str(exec_err.get("node_id") or "?")
+        ntype = str(exec_err.get("node_type") or "?")
+        etype = str(exec_err.get("exception_type") or "Error").strip()
+        emsg = str(exec_err.get("exception_message") or "").strip()
+        emsg_short = emsg.splitlines()[0][:260] if emsg else ""
+        low = f"{etype} {emsg}".lower()
+        if "no space left on device" in low or "errno 28" in low:
+            return f"节点 #{nid} ({ntype}) 磁盘空间已满（{etype}: {emsg_short}），请先清理 ComfyUI 输出所在磁盘！"
+        if "out of memory" in low or "outofmemoryerror" in low:
+            return f"节点 #{nid} ({ntype}) 显存不足（{etype}: {emsg_short}），建议点顶部「清理显存」或关闭部分增强模块"
+        return f"节点 #{nid} ({ntype}) 报错 [{etype}]：{emsg_short or '未知异常'}"
+    raw = json.dumps(messages, ensure_ascii=False)
+    return raw[-420:] if len(raw) > 420 else raw
+
+
+def _is_fatal_disk_error(msg: str) -> bool:
+    low = (msg or "").lower()
+    return ("no space left on device" in low) or ("errno 28" in low) or ("磁盘空间已满" in msg)
 
 
 def make_prefix(prefix: str, batch_id: str, index: int, title: str) -> str:
@@ -631,8 +662,7 @@ class BatchRunner:
             if entry:
                 status = (entry.get("status") or {}).get("status_str")
                 if status == "error":
-                    msg = json.dumps((entry.get("status") or {}).get("messages", []), ensure_ascii=False)[:500]
-                    raise ComfyError(f"执行报错：{msg}")
+                    raise ComfyError(f"执行报错：{format_comfy_execution_error(entry)}")
                 return entry
             now = time.time()
             if now - last_queue >= 3.0:
@@ -874,8 +904,10 @@ class BatchRunner:
                                        "seed": seed, "status": "skipped", "prefix": prefix})
                             break
                         except ComfyError as exc:
+                            fatal_disk = _is_fatal_disk_error(str(exc))
                             can_retry = (
-                                attempt < max_attempts
+                                not fatal_disk
+                                and attempt < max_attempts
                                 and not self._stop.is_set()
                                 and not self._skip_group.is_set()
                                 and "工作流校验失败" not in str(exc)
@@ -890,6 +922,10 @@ class BatchRunner:
                                 continue
                             summary["errors"] += 1
                             self.emit({"kind": "error", "index": index, "group": group.title, "message": str(exc)})
+                            if fatal_disk:
+                                self._stop.set()
+                                self.emit({"kind": "error", "group": "",
+                                           "message": "检测到磁盘空间已满，已自动停止本批任务，请清理磁盘后再继续。"})
                             rec = {
                                 "batch": self.batch_id,
                                 "index": index,

@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import queue
 import random
+import shutil
 import subprocess
 import sys
 import threading
@@ -21,7 +22,7 @@ import unicodedata
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
-from gallery_panel import GalleryPreviewPane
+from gallery_panel import GalleryPreviewPane, parse_comfy_output_dir
 from gpu_monitor import query_gpu_stats
 from i18n import tr
 from ios_anim import SmoothScrollController, enable_hi_res_timer
@@ -1853,7 +1854,7 @@ class App:
     def toggle_theme(self) -> None:
         self.theme_name = "light" if self.theme_name == "dark" else "dark"
         self.cfg["theme"] = self.theme_name
-        save_config(self.cfg)
+        self._safe_save_config(self.cfg)
         self.apply_theme(runtime=True)
 
     # ================================================================ Bilingual i18n (ZH / EN)
@@ -2510,7 +2511,7 @@ class App:
         self._log(f"提示词已写回模板：{path}", "ok")
         self.on_load_texts_from_api()
         self.cfg["texts"] = {}
-        save_config(self.cfg)
+        self._safe_save_config(self.cfg)
 
     def _refresh_presets_combo(self) -> None:
         presets = self.cfg.get("prompt_presets") or {}
@@ -2548,7 +2549,7 @@ class App:
         entry["lora_only"] = lora_only
         presets[name] = entry
         self.cfg["prompt_presets"] = presets
-        save_config(self.cfg)
+        self._safe_save_config(self.cfg)
         self._refresh_presets_combo()
         self.var_preset.set(name)
         self._log(f"预设已保存：{name}（提示词 + LoRA：{lora_disp}）", "ok")
@@ -2589,7 +2590,7 @@ class App:
             return
         presets.pop(name, None)
         self.cfg["prompt_presets"] = presets
-        save_config(self.cfg)
+        self._safe_save_config(self.cfg)
         self._refresh_presets_combo()
         self._log(f"已删除预设：{name}", "muted")
 
@@ -2753,6 +2754,30 @@ class App:
             else:
                 checks.append(("✓", f"GPU 显存：{gpu['name']} 剩余 {free_gb:.1f}/{total_gb:.1f} GB"))
 
+        # 检查 ComfyUI 输出盘剩余磁盘空间，防止盘满后空耗 GPU 报错
+        try:
+            out_dir_raw = (cfg.get("comfy_output_dir") or "").strip()
+            check_dir = Path(out_dir_raw) if (out_dir_raw and Path(out_dir_raw).exists()) else None
+            if check_dir is None:
+                check_dir = parse_comfy_output_dir(comfy_stats)
+            if check_dir is None:
+                check_dir = APP_DIR
+            du = shutil.disk_usage(str(check_dir))
+            drv = Path(check_dir).anchor or str(check_dir)
+            free_disk_gb = du.free / (1024 ** 3)
+            if free_disk_gb < 0.5:
+                msg = f"磁盘空间不足（{drv} 仅剩 {free_disk_gb:.2f} GB），请先清理磁盘后再开始跑图！"
+                errors.append(msg)
+                checks.append(("✗", msg))
+            elif free_disk_gb < 5.0:
+                msg = f"磁盘空间偏低（{drv} 剩余 {free_disk_gb:.2f} GB），建议清理旧图或将 _Share_ 改为 JPG"
+                warnings.append(msg)
+                checks.append(("⚠", msg))
+            else:
+                checks.append(("✓", f"输出磁盘：{drv} 可用 {free_disk_gb:.1f} GB"))
+        except Exception:
+            pass
+
         if srv_ok and tpl:
             chosen = (cfg.get("lora_name") or "").strip()
             target_lora = chosen or self._active_lora()[0]
@@ -2866,11 +2891,21 @@ class App:
         messagebox.showinfo("模板 OK",
                             f"采样步数 {info.get('steps')}｜CFG {info.get('cfg')}｜采样器 {info.get('sampler')}")
 
+    def _safe_save_config(self, cfg: dict | None = None) -> bool:
+        try:
+            save_config(cfg if cfg is not None else self.cfg)
+            return True
+        except OSError as exc:
+            self._log(f"保存 config.json 失败（磁盘可能已满）：{exc}", "warn")
+            return False
+
     def on_save(self):
         self._collect_config()
-        save_config(self.cfg)
-        self._update_adv_subtitle()
-        self._log("设置已原子保存到 config.json", "ok")
+        if self._safe_save_config(self.cfg):
+            self._update_adv_subtitle()
+            self._log("设置已原子保存到 config.json", "ok")
+        else:
+            messagebox.showwarning("保存失败", "无法写入 config.json，请检查脚本所在磁盘是否空间不足。")
 
     def on_open_dir(self):
         os.startfile(str(APP_DIR))  # noqa: S606
@@ -3033,7 +3068,7 @@ class App:
                 finally:
                     self._syncing_seq = False
                 self._refresh_seq_ui()
-        save_config(cfg)
+        self._safe_save_config(cfg)
         count = max(1, int(count_override or cfg["count"]))
         self._starting = True
         self.btn_start.configure(state="disabled", text=self._t("btn_starting"))
@@ -3121,10 +3156,10 @@ class App:
             n = 1
         self.cfg["extend_count"] = n
         self.cfg["extend_apply"] = bool(self.var_hot_append.get())
-        save_config(self.cfg)
+        self._safe_save_config(self.cfg)
         if self.runner is not None and self.running:
             self.cfg = self._collect_config()
-            save_config(self.cfg)
+            self._safe_save_config(self.cfg)
             if self.var_hot_append.get():
                 try:
                     cur_dict = self.var_dict.get().strip()
@@ -3582,6 +3617,10 @@ class App:
                 pass
             cfg["layout_version"] = 2
             save_config(cfg)
+        except Exception:
+            pass
+        try:
+            self.gallery.cleanup()
         except Exception:
             pass
         self.root.destroy()

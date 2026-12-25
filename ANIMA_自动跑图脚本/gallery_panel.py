@@ -308,6 +308,7 @@ class GalleryPreviewPane:
         self._cached_output_dir: Path | None = None
         self._thumb_cache_dir = Path(tempfile.gettempdir()) / "auto_comfy_gallery_cache"
         self._thumb_cache_dir.mkdir(parents=True, exist_ok=True)
+        self._prune_stale_thumb_cache(self._thumb_cache_dir)
         self._seq_counter = 0
         self._ctx_menu: tk.Menu | None = None
 
@@ -567,6 +568,69 @@ class GalleryPreviewPane:
         except Exception:
             pass
 
+    @staticmethod
+    def _prune_stale_thumb_cache(
+        cache_dir: Path,
+        *,
+        max_age_sec: float = 7200.0,
+        max_bytes: int = 80 * 1024 * 1024,
+        protect_recent_sec: float = 600.0,
+        exclude: set[Path] | None = None,
+    ) -> int:
+        """自动清理画廊临时目录中的过期/超额缩略图缓存，防止长期堆积占满系统盘。"""
+        removed = 0
+        try:
+            if not cache_dir.is_dir():
+                return 0
+            now = time.time()
+            keep_set = {str(p).lower() for p in (exclude or set())}
+            entries: list[tuple[float, int, Path]] = []
+            for fp in cache_dir.iterdir():
+                try:
+                    if not fp.is_file():
+                        continue
+                    if str(fp).lower() in keep_set:
+                        continue
+                    st = fp.stat()
+                    age = now - st.st_mtime
+                    if age > max_age_sec:
+                        fp.unlink(missing_ok=True)
+                        removed += 1
+                    else:
+                        entries.append((st.st_mtime, st.st_size, fp))
+                except Exception:
+                    continue
+            total = sum(sz for _, sz, _ in entries)
+            if total > max_bytes:
+                entries.sort(key=lambda r: r[0])  # oldest first
+                for mtime, sz, fp in entries:
+                    if total <= max_bytes:
+                        break
+                    if (now - mtime) < protect_recent_sec:
+                        continue
+                    try:
+                        fp.unlink(missing_ok=True)
+                        total -= sz
+                        removed += 1
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+        return removed
+
+    def cleanup(self) -> None:
+        """退出时清理本次会话生成的画廊临时缓存文件，并修剪过期缓存。"""
+        self._cancel_preview_anim()
+        self._cancel_all_card_anims()
+        for it in list(self.items):
+            self._cleanup_cache_file(it)
+        try:
+            if self.tmp_preview and Path(self.tmp_preview).is_file():
+                Path(self.tmp_preview).unlink(missing_ok=True)
+        except Exception:
+            pass
+        self._prune_stale_thumb_cache(self._thumb_cache_dir)
+
     def switch_to(self, key: str) -> None:
         """兼容旧版调用（现已独立常驻显示）。"""
         if key == "gallery":
@@ -617,6 +681,8 @@ class GalleryPreviewPane:
     def _on_gal_destroy(self, _event=None) -> None:
         self._cancel_preview_anim()
         self._cancel_all_card_anims()
+        for it in list(self.items):
+            self._cleanup_cache_file(it)
         for attr in ("_gal_w_job", "_gal_sr_job", "_gal_scroll_paint_job"):
             tid = getattr(self, attr, None)
             if tid is not None:
@@ -1022,8 +1088,11 @@ class GalleryPreviewPane:
                     ext = ".png"
                 except Exception:
                     pass
-            tmp_file = self._thumb_cache_dir / f"t_{self._seq_counter}_{abs(hash((key, len(data)))) % 999999}{ext}"
-            tmp_file.write_bytes(raw_for_view)
+            tmp_file: Path | None = self._thumb_cache_dir / f"t_{os.getpid()}_{self._seq_counter}_{abs(hash((key, len(data)))) % 999999}{ext}"
+            try:
+                tmp_file.write_bytes(raw_for_view)
+            except OSError:
+                tmp_file = None
             dpi = get_dpi_scale(self.gal_canvas)
             tw = int(max(175.0, 185.0 * dpi))
             th = int(max(220.0, 260.0 * dpi))
@@ -1040,6 +1109,8 @@ class GalleryPreviewPane:
                     prev_img = tk.PhotoImage(data=p_ppm) if p_ppm else thumb
                     prev_box = (box_w, box_h)
             else:
+                if tmp_file is None:
+                    raise OSError("无法写入临时预览文件（系统盘可能空间不足）")
                 full_img = tk.PhotoImage(file=str(tmp_file))
                 g_scale = max(1, math.ceil(max(full_img.width() / float(tw), full_img.height() / float(th))))
                 thumb = full_img.subsample(g_scale, g_scale) if g_scale > 1 else full_img
@@ -1056,7 +1127,7 @@ class GalleryPreviewPane:
             "path": tmp_file,
             "group": group or (Path(filename).stem if filename else "未命名"),
             "seed": str(seed) if seed != "" else "—",
-            "filename": filename or tmp_file.name,
+            "filename": filename or (tmp_file.name if tmp_file is not None else f"preview_{self._seq_counter}{ext}"),
             "shared_paths": s_paths,
             "output_paths": o_paths,
             "raw_outputs": list(outputs or []),
