@@ -73,6 +73,18 @@ STRINGS: dict[str, dict[str, str]] = {
     "seg_action": {"zh": "动作", "en": "Action"},
     "seg_clothing": {"zh": "服装", "en": "Outfit"},
     "seg_mixed": {"zh": "混合", "en": "Mixed"},
+    "lbl_order_mode": {"zh": "抽样方式", "en": "Order"},
+    "seg_order_rand": {"zh": "随机", "en": "Random"},
+    "seg_order_seq": {"zh": "顺序", "en": "Sequential"},
+    "btn_full_action": {"zh": "跑满动作", "en": "All Action"},
+    "btn_full_clothing": {"zh": "跑满服饰", "en": "All Outfit"},
+    "btn_full_mixed": {"zh": "跑满全部", "en": "All Mixed"},
+    "lbl_seq_range": {"zh": "顺序范围", "en": "Range"},
+    "lbl_seq_from": {"zh": "第", "en": "#"},
+    "btn_seq_to_end": {"zh": "到末尾", "en": "To End"},
+    "seq_range_count": {"zh": "共 {n} / {total} 组", "en": "{n} / {total} grps"},
+    "seq_range_preview": {"zh": "起始 #{s}「{first}」 → 结束 #{e}「{last}」", "en": "#{s} [{first}] → #{e} [{last}]"},
+    "seq_range_empty": {"zh": "当前筛选条件下没有可用 TAG 组", "en": "No TAG groups match current filter"},
     "lbl_aspect": {"zh": "画幅方向", "en": "Aspect Ratio"},
     "seg_portrait": {"zh": "竖 {w}×{h}", "en": "Port {w}×{h}"},
     "seg_landscape": {"zh": "横 {w}×{h}", "en": "Land {w}×{h}"},
@@ -134,6 +146,9 @@ STRINGS: dict[str, dict[str, str]] = {
     "lora_no_slots": {"zh": "模板里没有 Power Lora Loader 槽位", "en": "No Power Lora Loader slots in template"},
     "lora_active": {"zh": "模板启用：{name}（{slot}，强度 {strength}）", "en": "Active: {name} ({slot}, str {strength})"},
     "lora_slots_prefix": {"zh": "槽位：", "en": "Slots: "},
+    "lora_slots_more": {"zh": "… 共 {total} 个槽位", "en": "… {total} slots total"},
+    "lbl_char_preset": {"zh": "角色预设", "en": "Preset"},
+    "btn_save_preset_short": {"zh": "存预设", "en": "Save"},
 
     # Card Preferences
     "card_pref_title": {"zh": "界面与运行偏好", "en": "UI & Runtime Preferences"},
@@ -149,6 +164,9 @@ STRINGS: dict[str, dict[str, str]] = {
     "lbl_gal_limit": {"zh": "画廊上限", "en": "Gallery Cap"},
     "chk_del_shared": {"zh": "删 _Share_ 无词图", "en": "Delete _Share_"},
     "chk_del_output": {"zh": "同时删 output 原图", "en": "Also delete output"},
+    "lbl_share_fmt": {"zh": "_Share_ 格式", "en": "_Share_ Format"},
+    "lbl_share_qual": {"zh": "画质", "en": "Quality"},
+    "lbl_share_hint": {"zh": "仅影响 _Share_ 无词副本", "en": "_Share_ copy only"},
 
     # Collapsible Sections
     "sec_adv_title": {"zh": "高级 · 路径与服务地址", "en": "Advanced · Paths & Server"},
@@ -176,7 +194,7 @@ STRINGS: dict[str, dict[str, str]] = {
     },
 
     # Prompts Tab
-    "lbl_preset": {"zh": "预设", "en": "Preset"},
+    "lbl_preset": {"zh": "预设（含LoRA）", "en": "Preset (+LoRA)"},
     "btn_load": {"zh": "载入", "en": "Load"},
     "btn_save_preset": {"zh": "存为预设", "en": "Save As"},
     "btn_delete": {"zh": "删除", "en": "Delete"},

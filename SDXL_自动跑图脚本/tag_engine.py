@@ -207,6 +207,9 @@ class RunSettings:
     dictionary: str = "dictionary.html"
     count: int = 100
     mode: str = "action"          # action / clothing / mixed
+    order_mode: str = "random"    # random / sequential
+    seq_start: int = 1            # 顺序产图起始组（1 开始，基于当前筛选池）
+    seq_end: int = 0              # 顺序产图结束组（0 = 按 count / 直到末尾）
     include_r18g: bool = False
     min_images: int = 1
     max_images: int = 2
@@ -224,6 +227,8 @@ class RunSettings:
     lora_strength: float = 1.0
     lora_only: bool = True
     lora_slot: str = ""
+    share_format: str = "png"
+    share_quality: int = 95
     node_overrides: dict = field(default_factory=dict)
     job_timeout: int = 900
     retry_count: int = 1
@@ -252,6 +257,23 @@ def _filter_pool_skips(pool: list[Group], skip_expr: str) -> list[Group]:
             continue
         out.append(g)
     return out
+
+
+def filter_pool(groups: list[Group], mode: str = "action",
+                include_r18g: bool = False, skip_expr: str = "") -> list[Group]:
+    """按抽样来源、R18G 与跳过关键词构建当前有效 TAG 池（保持字典原顺序）。"""
+    return _filter_pool_skips(build_pool(groups, mode, include_r18g), skip_expr)
+
+
+def resolve_sequential_range(pool_len: int, seq_start: int = 1,
+                             seq_end: int = 0) -> tuple[int, int, int]:
+    """将 1-based 起止范围规整到 [1, pool_len]，返回 (start, end, count)。"""
+    if pool_len <= 0:
+        return 1, 0, 0
+    s = max(1, min(pool_len, int(seq_start or 1)))
+    raw_e = int(seq_end or 0)
+    e = pool_len if raw_e <= 0 else max(s, min(pool_len, raw_e))
+    return s, e, (e - s + 1)
 
 
 def _find_start_group(pool: list[Group], start_expr: str) -> Group | None:
@@ -297,6 +319,8 @@ class BatchRunner:
         self._used: set[int] = set()
         self._pool: list[Group] = []
         self._forced_next: Group | None = None
+        self._seq_cursor: int = 0
+        self._seq_pool_pos: int = 0
         self.records: list[dict] = []
         self.log_path = Path(log_path) if log_path else None
         self.batch_id = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -398,6 +422,7 @@ class BatchRunner:
 
         with self._lock:
             s = self.s
+            seq_reinit = False
             if dict_changed and new_groups_list is not None and candidate_pool is not None:
                 dict_name = Path(new.dictionary).name if new.dictionary else "新字典"
                 detail.append(f"字典 {dict_name}（{len(candidate_pool)} 组可用）")
@@ -407,6 +432,7 @@ class BatchRunner:
                 self._used.clear()
                 self._forced_next = _find_start_group(candidate_pool, new.start_group) if new.start_group else None
                 pool_changed = False
+                seq_reinit = True
             if dict(new.texts or {}) != dict(s.texts or {}):
                 names = {"quality": "①质量", "character": "②人物", "clothing": "③服饰",
                          "scene": "⑤场景", "extra": "⑥补充"}
@@ -422,6 +448,15 @@ class BatchRunner:
                 detail.append(f"来源 {new.mode}{'+R18G' if new.include_r18g else ''}")
                 if not dict_changed:
                     pool_changed = True
+            new_order = "sequential" if new.order_mode == "sequential" else "random"
+            if new_order != s.order_mode:
+                detail.append("顺序产图" if new_order == "sequential" else "随机抽样")
+                seq_reinit = True
+            if new_order == "sequential" and (int(new.seq_start or 1) != int(s.seq_start or 1) or int(new.seq_end or 0) != int(s.seq_end or 0)):
+                if int(new.seq_start or 1) != int(s.seq_start or 1):
+                    seq_reinit = True
+                end_label = str(int(new.seq_end)) if int(new.seq_end or 0) > 0 else "末尾"
+                detail.append(f"顺序 #{int(new.seq_start or 1)}~{end_label}")
             if new.prefix != s.prefix:
                 detail.append(f"前缀 {new.prefix}")
             if bool(new.portrait) != bool(s.portrait):
@@ -435,9 +470,14 @@ class BatchRunner:
                     detail.append("标准模式")
             if dict(new.node_overrides or {}) != dict(s.node_overrides or {}):
                 detail.append("模型/节点参数")
+            if (new.share_format, new.share_quality) != (s.share_format, s.share_quality):
+                fmt_u = str(new.share_format or "png").upper()
+                detail.append(f"_Share_ {fmt_u}" + (f" Q{new.share_quality}" if fmt_u != "PNG" else ""))
 
             s.texts = dict(new.texts or {})
             s.node_overrides = {str(k): dict(v) for k, v in (new.node_overrides or {}).items() if isinstance(v, dict)}
+            s.share_format = str(new.share_format or "png").lower()
+            s.share_quality = max(50, min(100, int(new.share_quality or 95)))
             s.lora_name = new.lora_name
             s.lora_strength = new.lora_strength
             s.lora_only = new.lora_only
@@ -454,12 +494,19 @@ class BatchRunner:
             s.job_timeout = new.job_timeout
             s.retry_count = max(0, int(new.retry_count))
             s.mode = new.mode
+            s.order_mode = new_order
+            s.seq_start = max(1, int(new.seq_start or 1))
+            s.seq_end = max(0, int(new.seq_end or 0))
             s.include_r18g = new.include_r18g
             s.skip_groups = new.skip_groups
             s.start_group = new.start_group
             if pool_changed:
                 base_pool = build_pool(self.groups, new.mode, new.include_r18g)
                 self._pool = _filter_pool_skips(base_pool, new.skip_groups)
+                seq_reinit = True
+            if s.order_mode == "sequential" and seq_reinit and self._pool:
+                self._seq_cursor = max(0, min(len(self._pool) - 1, s.seq_start - 1))
+                self._seq_pool_pos = 0
         if detail:
             self.emit({"kind": "status",
                        "text": f"　设置已更新（{'、'.join(detail)}），从下一组开始生效"})
@@ -514,7 +561,19 @@ class BatchRunner:
             self._on_ws_state("error", str(exc))
 
     def _next_group(self) -> Group | None:
-        """从池子里挑一个本批还没用过的组。"""
+        """从池子里挑一个组：顺序模式按原顺序递增，随机模式不放回抽样。"""
+        if self.s.order_mode == "sequential":
+            pop = self._pool
+            if not pop:
+                return None
+            if self._seq_cursor >= len(pop):
+                self._seq_cursor = 0
+                self.emit({"kind": "status", "text": "　已顺序跑完当前池全部组，从第 1 组继续循环"})
+            group = pop[self._seq_cursor]
+            self._seq_pool_pos = self._seq_cursor + 1
+            self._seq_cursor += 1
+            return group
+        self._seq_pool_pos = 0
         if self._forced_next is not None:
             group = self._forced_next
             self._forced_next = None
@@ -601,12 +660,32 @@ class BatchRunner:
             raise ComfyError("当前筛选条件下没有可用的 tag 组")
         self._pool = pool
         self._used.clear()
-        self._forced_next = _find_start_group(pool, s.start_group)
-        if s.start_group and self._forced_next is None:
-            self.emit({"kind": "status", "text": f"　未找到起始组「{s.start_group}」，改为正常随机抽取"})
-        elif self._forced_next is not None:
+        self._seq_pool_pos = 0
+        if s.order_mode == "sequential":
+            start_1 = max(1, min(len(pool), int(s.seq_start or 1)))
+            self._seq_cursor = start_1 - 1
+            self._forced_next = None
+            if s.start_group and int(s.seq_start or 1) <= 1:
+                found = _find_start_group(pool, s.start_group)
+                if found is not None:
+                    try:
+                        self._seq_cursor = pool.index(found)
+                        start_1 = self._seq_cursor + 1
+                    except ValueError:
+                        pass
+                    self.emit({"kind": "status",
+                               "text": f"　顺序模式已定位起始组：#{start_1} {found.title}"})
+            end_1 = min(len(pool), start_1 + max(1, int(s.count or 1)) - 1)
             self.emit({"kind": "status",
-                       "text": f"　已指定首组：#{self._forced_next.index} {self._forced_next.title}"})
+                       "text": f"　顺序产图：从第 {start_1} 组到第 {end_1} 组（池子共 {len(pool)} 组）"})
+        else:
+            self._seq_cursor = 0
+            self._forced_next = _find_start_group(pool, s.start_group)
+            if s.start_group and self._forced_next is None:
+                self.emit({"kind": "status", "text": f"　未找到起始组「{s.start_group}」，改为正常随机抽取"})
+            elif self._forced_next is not None:
+                self.emit({"kind": "status",
+                           "text": f"　已指定首组：#{self._forced_next.index} {self._forced_next.title}"})
         if len(pool) < len(raw_pool):
             self.emit({"kind": "status",
                        "text": f"　已按跳过规则排除 {len(raw_pool) - len(pool)} 组（剩余池子 {len(pool)} 组）"})
@@ -619,10 +698,11 @@ class BatchRunner:
         start_groups = self._remaining
         est = int(start_groups * (s.min_images + s.max_images) / 2)
 
+        order_tag = "顺序" if s.order_mode == "sequential" else "随机"
         self.emit({"kind": "start", "groups": start_groups, "images": est, "target": start_groups,
-                   "pool": len(pool), "batch": self.batch_id})
+                   "pool": len(pool), "batch": self.batch_id, "order_mode": s.order_mode})
         self.emit({"kind": "status",
-                   "text": f"共 {start_groups} 组 / 预计 {est} 张（池子 {len(pool)} 组，模式 {s.mode}"
+                   "text": f"共 {start_groups} 组 / 预计 {est} 张（池子 {len(pool)} 组，{order_tag} · 来源 {s.mode}"
                            f"{'，含 R18G' if s.include_r18g else ''}）｜跑图途中可以继续「追加」"})
 
         done_groups = 0
@@ -661,18 +741,22 @@ class BatchRunner:
                         break
                     self._remaining -= 1
                     total = self._total_target
+                    pool_pos = self._seq_pool_pos
+                    pool_total = len(self._pool)
                 self._skip_group.clear()
                 index = done_groups + 1
                 self._done_groups = index
 
                 repeat = self.rng.randint(s.min_images, s.max_images)
                 clear_here = bool(s.clear_clothing_node and group.theme == "clothing")
+                pos_tag = f" · #{pool_pos}/{pool_total}" if (s.order_mode == "sequential" and pool_pos > 0) else ""
                 self.emit({"kind": "progress", "index": index, "total": total,
+                           "order_mode": s.order_mode, "pool_pos": pool_pos, "pool_total": pool_total,
                            "group": group.title, "section": group.section, "theme": group.theme,
                            "chain": group.tags, "repeat": repeat, "images_done": done_imgs,
                            "clear_clothing": clear_here})
                 self.emit({"kind": "status",
-                           "text": f"[{index}/{total}] {group.section} › {group.title}（{repeat} 张）"})
+                           "text": f"[{index}/{total}{pos_tag}] {group.section} › {group.title}（{repeat} 张）"})
 
                 group_skipped = False
                 for shot in range(1, repeat + 1):
@@ -696,6 +780,8 @@ class BatchRunner:
                         lora_only=bool(s.lora_only),
                         lora_slot=(s.lora_slot or None),
                         texts=s.texts,
+                        share_format=s.share_format,
+                        share_quality=int(s.share_quality or 95),
                         node_overrides=s.node_overrides,
                         nodes=s.nodes,
                     )
@@ -735,9 +821,15 @@ class BatchRunner:
                             if s.preview:
                                 target = None
                                 for img in imgs:
-                                    if img.get("type") == "output":
+                                    fn_low = str(img.get("filename") or "").lower()
+                                    if img.get("type") == "output" and fn_low.endswith(".png"):
                                         target = img
                                         break
+                                if target is None:
+                                    for img in imgs:
+                                        if img.get("type") == "output":
+                                            target = img
+                                            break
                                 target = target or (imgs[-1] if imgs else None)
                                 if target:
                                     try:

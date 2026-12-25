@@ -194,6 +194,26 @@ def _extract_widgets_from_ui_node(ui_node: dict[str, Any], api_node: dict[str, A
     if ct == "Seed (rgthree)" and isinstance(wv, list) and wv:
         return {"seed": _coerce_value(wv[0], api_ins.get("seed", 0))}
 
+    # 若新版前端导出带 widgets_values_named（精确按字段名映射，兼容自定义节点）
+    wvn = ui_node.get("widgets_values_named")
+    if isinstance(wvn, dict) and wvn:
+        linked_inputs = {
+            str(inp.get("name"))
+            for inp in (ui_node.get("inputs") or [])
+            if isinstance(inp, dict) and inp.get("link") is not None
+        }
+        named_out: dict[str, Any] = {}
+        for k, v in wvn.items():
+            if k in linked_inputs or isinstance(api_ins.get(k), list):
+                continue
+            if k in ("control_after_generate", "USE_LAST_SEED", "PowerLoraLoaderHeaderWidget", "➕ Add Lora"):
+                continue
+            if k.startswith(("divider", "🎲")) or isinstance(v, (dict, list)):
+                continue
+            named_out[k] = _coerce_value(v, api_ins.get(k))
+        if named_out:
+            return named_out
+
     # 若 widgets_values 本身是 dict（部分新前端节点）
     if isinstance(wv, dict):
         return {k: v for k, v in wv.items() if not isinstance(v, list)}

@@ -72,6 +72,9 @@ Automatically guides you through connecting your local ComfyUI server and scans 
 | **Unified ANIMA + SDXL Suite** | Switch seamlessly between **ANIMA** (Turbo / Standard + 5 independent enhancement module toggles) and **SDXL** (4K Standard / Fast / Ultra Fast) via the top-left `[ ANIMA \| SDXL ]` pill. |
 | **Win11 Hardware Acrylic & 120Hz iOS Motion** | Native Windows 11 DWM acrylic backdrop, DPI-aware auto-centered geometry (1080p / 2K / 4K at 100%–200% scaling), 1ms high-res timer (`winmm`), and analytic `CASpringAnimation` physics across image transitions, zoom, toggles, segmented pills, and inertial scrolling. |
 | **GDI+ Zoom Viewport & Zero-Flash Gallery** | Native Win32 GDI+ HighQualityBicubic preview supporting **100%–800% cursor-anchored wheel zoom + pan**; right-column gallery reuses card widgets incrementally so new generations fade in with zero flicker (configurable cap 5–500 images, default 50). |
+| **Sequential Range & One-Click Run All** | Toggle between **`Random`** and **`Sequential`** sampling: specify exact `#start ~ #end` TAG ranges with live start/end group name preview, or click **`All Action`**, **`All Outfit`**, or **`All Mixed`** to queue the entire filtered pool in order. |
+| **Character Presets with LoRA** | Presets save and restore Prompts ①②③⑤⑥ **together with the active Character LoRA, strength, and single-slot toggle** — accessible from both the **Character LoRA** card and the **Prompts** tab (fully backward-compatible with legacy prompt-only presets). |
+| **Configurable `_Share_` Format (PNG / JPG / WebP)** | Choose **`PNG`**, **`JPG`**, or **`WebP`** with adjustable quality (`50%–100%`) for metadata-free `_Share_` copies to save disk space, while `output/` originals always remain lossless PNG. |
 | **Safe One-Click Delete (Protects Originals)** | Send dud outputs straight to the Windows Recycle Bin. By default, **only deletes metadata-less `_Share_` copies while preserving full-prompt originals in `output/`** (configurable in Preferences). |
 | **Mid-Run Hot Dictionary Switch & Append** | Swap HTML or JSON prompt dictionaries *while a batch is running* and click **`+ Append`** to seamlessly switch the active sampling pool starting from the next group without interrupting the current image. |
 | **Real-Time Hardware Telemetry** | Live topbar gauges for **RAM**, **GPU%**, **VRAM**, **Power (W / TDP)**, and **Temperature (°C)**, with one-click **`Free VRAM`** (`/free` API). |
@@ -126,10 +129,10 @@ Or click **Code → Download ZIP** on GitHub and extract anywhere.
 2. **Configure Batch Settings**:
    - **Workflow / Speed Mode**: ANIMA supports `Turbo` (12-step fast) and `Standard ANIMA` plus 5 individual enhancement toggles (`Hires Fix`, `Face Detail`, `Eye Detail`, `Hand Fix`, `Final Upscale`); SDXL offers `Standard (4K)`, `Fast (No Upscale)`, and `Ultra Fast (Base)`.
    - **Dictionaries**: ANIMA bundles 4 built-in dictionaries (`v3 JSON Natural Language`, `v2`, `v1`, `Standard TAG`); SDXL supports quick switching or browsing any `.html` / `.json` dictionary.
-   - **Sampling**: Set total groups, random image count per group, source (`Action` / `Outfit` / `Mixed`), aspect ratio (`Port` / `Land`), and optional R18G filter.
-3. **Character LoRA & Prompt Tuning**:
-   - Click **`Refresh`** in **Character LoRA** to fetch all local LoRAs, set strength, and optionally toggle **`Enable only this slot`**.
-   - Switch to the **`✎ Prompts ①-⑥`** tab to edit Quality, Character, Outfit, Scene, and Extra prompts, save/load personal presets, or sync directly from API/UI workflow JSONs.
+   - **Sampling, Sequential Range & Run All**: Set total groups, images per group, source (`Action` / `Outfit` / `Mixed`), aspect ratio (`Port` / `Land`), and optional R18G filter; switch to **`Sequential`** to generate an exact `#start ~ #end` range in order, or click **`All Action` / `All Outfit` / `All Mixed`** to queue every group in the pool.
+3. **Character LoRA & All-in-One Presets**:
+   - Click **`Refresh`** in **Character LoRA** to fetch all local LoRAs, set strength, and toggle **`Enable only this slot`**. Use the **`Preset`** bar right inside the LoRA card (or on the **`✎ Prompts ①-⑥`** tab) to save and restore **Prompts + LoRA** together in one click.
+   - Optionally set **`_Share_ Format`** (`PNG` / `JPG` / `WebP` + quality) in **UI & Runtime Preferences** to save disk space on metadata-free share copies while keeping full PNG originals.
 4. **Run, Append & Hot-Swap Dictionaries**:
    - Click **`▶ Start Batch`** (runs automatic preflight verification for server, template, models, LoRA, and VRAM).
    - While running, you can **`Pause`**, **`Skip`**, **`Stop`**, or **`+ Append`** extra groups.

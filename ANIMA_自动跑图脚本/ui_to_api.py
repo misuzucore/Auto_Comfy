@@ -16,7 +16,11 @@ LINK_TYPES = {
     "STYLE_MODEL", "CLIP_VISION", "CLIP_VISION_OUTPUT", "UPSCALE_MODEL", "SEGM_MODEL",
     "SAM_MODEL", "DETAILER_HOOK", "SCHEDULER_FUNC", "GUIDER", "SIGMAS", "NOISE",
     "LORA_CONFIG", "BBOX_DETECTOR", "SEGM_DETECTOR", "IPADAPTER", "CLIP_VISION_OUTPUT",
-    "*", "ANY",
+    "ANIMA_TAG_SECTIONS", "*", "ANY",
+}
+UI_ONLY_WIDGET_KEYS = {
+    "control_after_generate", "divider", "PowerLoraLoaderHeaderWidget",
+    "➕ Add Lora", "USE_LAST_SEED",
 }
 PRIMITIVES = {"STRING", "INT", "FLOAT", "BOOLEAN", "COMBO", "IMAGE_LIST", "AUDIO"}
 
@@ -67,8 +71,9 @@ def convert(ui: dict, object_info: dict) -> dict:
             continue
         if node.get("mode") in (2, 4):      # 静音 / 旁路
             continue
-        info = object_info.get(ctype)
-        if info is None:
+        info = object_info.get(ctype) if object_info else None
+        wvn = node.get("widgets_values_named")
+        if info is None and not isinstance(wvn, dict):
             raise SystemExit(f"object_info 里没有节点类型：{ctype}（节点 {nid}）")
 
         inputs: dict = {}
@@ -82,11 +87,18 @@ def convert(ui: dict, object_info: dict) -> dict:
             inputs[inp.get("name") or f"input{slot}"] = [str(link[1]), link[2]]
 
         wv = node.get("widgets_values")
-        if isinstance(wv, dict):
-            for name, spec in _widget_order(info):
+        if isinstance(wvn, dict) and not ctype.startswith("Power Lora Loader"):
+            for k, v in wvn.items():
+                if k in inputs or k in UI_ONLY_WIDGET_KEYS or k.startswith(("divider", "🎲")):
+                    continue
+                if isinstance(v, dict) and not v:
+                    continue
+                inputs[k] = v
+        elif isinstance(wv, dict):
+            for name, spec in _widget_order(info or {}):
                 if name in wv and name not in inputs:
                     inputs[name] = wv[name]
-        elif isinstance(wv, list):
+        elif isinstance(wv, list) and info is not None:
             order = [name for name, _ in _widget_order(info)]
             spec_by = dict(_widget_order(info))
             idx = 0

@@ -367,6 +367,72 @@ def _pack_blend(alpha: int) -> int:
     return (max(0, min(255, int(alpha))) << 16)
 
 
+def decode_image_thumb_ppm(raw_bytes: bytes, max_w: int, max_h: int) -> bytes | None:
+    """纯标准库 Win32 GDI+ 解码任意格式图片（PNG/JPG/JPEG/GIF/BMP/TIFF）并高质量缩放为 PPM(P6) 字节。
+
+    返回的 P6 PPM 字节可直接交给 `tk.PhotoImage(data=...)`，零第三方依赖且支持 JPG 画廊缩略图。
+    """
+    if not raw_bytes or not _init_win32_gdi():
+        return None
+    buf = (ctypes.c_ubyte * len(raw_bytes)).from_buffer_copy(raw_bytes)
+    stream = _shlwapi.SHCreateMemStream(buf, len(raw_bytes))
+    if not stream:
+        return None
+    gp = ctypes.c_void_p()
+    try:
+        rc = _gdiplus.GdipCreateBitmapFromStream(stream, ctypes.byref(gp))
+        if rc != 0 or not gp.value:
+            return None
+        iw, ih = wt.UINT(), wt.UINT()
+        _gdiplus.GdipGetImageWidth(gp, ctypes.byref(iw))
+        _gdiplus.GdipGetImageHeight(gp, ctypes.byref(ih))
+        if iw.value <= 0 or ih.value <= 0:
+            return None
+        scale = min(1.0, max_w / float(iw.value), max_h / float(ih.value))
+        tw = max(1, int(round(iw.value * scale)))
+        th = max(1, int(round(ih.value * scale)))
+
+        hdc = _gdi32.CreateCompatibleDC(None)
+        bmi = _BITMAPINFOHEADER(
+            biSize=ctypes.sizeof(_BITMAPINFOHEADER),
+            biWidth=tw,
+            biHeight=-th,
+            biPlanes=1,
+            biBitCount=32,
+        )
+        bits = ctypes.c_void_p()
+        hbmp = _gdi32.CreateDIBSection(hdc, ctypes.byref(bmi), 0, ctypes.byref(bits), None, 0)
+        old = _gdi32.SelectObject(hdc, hbmp)
+        try:
+            gfx = ctypes.c_void_p()
+            _gdiplus.GdipCreateFromHDC(hdc, ctypes.byref(gfx))
+            _gdiplus.GdipSetInterpolationMode(gfx, 7)  # HighQualityBicubic
+            _gdiplus.GdipDrawImageRectI(gfx, gp, 0, 0, tw, th)
+            _gdiplus.GdipDeleteGraphics(gfx)
+            bgra = ctypes.string_at(bits.value, tw * th * 4)
+            rgb = bytearray(tw * th * 3)
+            rgb[0::3] = bgra[2::4]
+            rgb[1::3] = bgra[1::4]
+            rgb[2::3] = bgra[0::4]
+            return f"P6\n{tw} {th}\n255\n".encode("ascii") + bytes(rgb)
+        finally:
+            _free_dib(hdc, hbmp, old)
+    except Exception:
+        return None
+    finally:
+        if gp.value:
+            try:
+                _gdiplus.GdipDisposeImage(gp)
+            except Exception:
+                pass
+        try:
+            vtbl = ctypes.cast(stream, ctypes.POINTER(ctypes.c_void_p))[0]
+            rel_ptr = ctypes.cast(vtbl, ctypes.POINTER(ctypes.c_void_p))[2]
+            _IUNKNOWN_RELEASE(rel_ptr)(stream)
+        except Exception:
+            pass
+
+
 class _DecodedImage:
     """持有单张图片的 GDI+ 句柄（供高清双三次定帧）与内存 DIB（供 120 FPS AlphaBlend）。"""
 

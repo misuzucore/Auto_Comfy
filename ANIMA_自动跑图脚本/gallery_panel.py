@@ -29,7 +29,13 @@ from tkinter import ttk
 from typing import Callable
 
 from i18n import tr
-from ios_anim import IOSPhotoViewport, SmoothScrollController, ease_out_cubic, lerp_color
+from ios_anim import (
+    IOSPhotoViewport,
+    SmoothScrollController,
+    decode_image_thumb_ppm,
+    ease_out_cubic,
+    lerp_color,
+)
 from tag_engine import ComfyClient, ComfyError
 from ui_theme import MONO_FONT, UI_FONT, get_dpi_scale, make_image_widget_opaque, set_widget_alpha
 from ui_widgets import GlassButton, GlassCard, Tooltip
@@ -882,27 +888,56 @@ class GalleryPreviewPane:
             if any(any(str(ep).lower() in s_set for ep in it.get("shared_paths", [])) for it in self.items):
                 return
 
-        # Single-pass PNG decode (cuts UI decode cost in half!)
+        # Multi-format decode (PNG / JPG / JPEG / WebP): uses Win32 GDI+ for JPG & bicubic thumbs,
+        # Tk PhotoImage for PNG, and optional Pillow fallback for WebP!
         try:
             self._seq_counter += 1
-            tmp_file = self._thumb_cache_dir / f"t_{self._seq_counter}_{abs(hash((key, len(data)))) % 999999}.png"
-            tmp_file.write_bytes(data)
-            full_img = tk.PhotoImage(file=str(tmp_file))
+            raw_for_view = data
+            ext = ".png"
+            if data[:3] == b"\xff\xd8\xff":
+                ext = ".jpg"
+            elif data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+                ext = ".webp"
+                try:
+                    import io as _io
+                    from PIL import Image as _PILImage
+                    _buf = _io.BytesIO()
+                    _PILImage.open(_io.BytesIO(data)).convert("RGB").save(_buf, format="PNG")
+                    raw_for_view = _buf.getvalue()
+                    ext = ".png"
+                except Exception:
+                    pass
+            tmp_file = self._thumb_cache_dir / f"t_{self._seq_counter}_{abs(hash((key, len(data)))) % 999999}{ext}"
+            tmp_file.write_bytes(raw_for_view)
             dpi = get_dpi_scale(self.gal_canvas)
-            tw = max(175.0, 185.0 * dpi)
-            th = max(220.0, 260.0 * dpi)
-            g_scale = max(1, math.ceil(max(full_img.width() / tw, full_img.height() / th)))
-            thumb = full_img.subsample(g_scale, g_scale) if g_scale > 1 else full_img
-            if self.viewport._gdi_ok:
-                prev_img, prev_box = None, (0, 0)
+            tw = int(max(175.0, 185.0 * dpi))
+            th = int(max(220.0, 260.0 * dpi))
+
+            ppm = decode_image_thumb_ppm(raw_for_view, tw, th)
+            if ppm is not None:
+                thumb = tk.PhotoImage(data=ppm)
+                if self.viewport._gdi_ok:
+                    prev_img, prev_box = None, (0, 0)
+                else:
+                    box_w = max(240, self.preview_well.winfo_width() - 16)
+                    box_h = max(220, self.preview_well.winfo_height() - 16)
+                    p_ppm = decode_image_thumb_ppm(raw_for_view, box_w, box_h)
+                    prev_img = tk.PhotoImage(data=p_ppm) if p_ppm else thumb
+                    prev_box = (box_w, box_h)
             else:
-                prev_img, prev_box = self._scale_for_preview(full_img)
+                full_img = tk.PhotoImage(file=str(tmp_file))
+                g_scale = max(1, math.ceil(max(full_img.width() / float(tw), full_img.height() / float(th))))
+                thumb = full_img.subsample(g_scale, g_scale) if g_scale > 1 else full_img
+                if self.viewport._gdi_ok:
+                    prev_img, prev_box = None, (0, 0)
+                else:
+                    prev_img, prev_box = self._scale_for_preview(full_img)
         except Exception as exc:
             self.lbl_placeholder.configure(image="", text=f"图片解码失败：{exc}")
             return
 
         item = {
-            "data": data,
+            "data": raw_for_view,
             "path": tmp_file,
             "group": group or (Path(filename).stem if filename else "未命名"),
             "seed": str(seed) if seed != "" else "—",
@@ -1251,9 +1286,15 @@ class GalleryPreviewPane:
                         s_paths, o_paths = classify_output_paths(all_outs, out_dir)
                         view_rec = all_outs[0]
                         for rec in all_outs:
-                            if is_shared_entry(str(rec.get("filename") or ""), str(rec.get("subfolder") or ""), str(rec.get("full_path") or "")):
+                            rfn = str(rec.get("filename") or "").lower()
+                            if is_shared_entry(rfn, str(rec.get("subfolder") or ""), str(rec.get("full_path") or "")) and rfn.endswith((".png", ".jpg", ".jpeg")):
                                 view_rec = rec
                                 break
+                        else:
+                            for rec in all_outs:
+                                if str(rec.get("filename") or "").lower().endswith((".png", ".jpg", ".jpeg")):
+                                    view_rec = rec
+                                    break
                         vfn = str(view_rec.get("filename") or "")
                         vsub = str(view_rec.get("subfolder") or "")
                         dedup_key = f"{pid}:{vfn}"

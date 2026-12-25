@@ -35,6 +35,8 @@ from tag_engine import (
     RunSettings,
     _filter_pool_skips,
     append_jsonl,
+    filter_pool,
+    resolve_sequential_range,
 )
 from tag_workflow import (
     MAX_COMFY_SEED,
@@ -231,6 +233,7 @@ class App:
         self._i18n_cards: list[tuple[GlassCard, str, str | None]] = []
         self._i18n_segs: list[tuple[SegmentedControl, list[str]]] = []
         self._last_dict_stats: dict | None = None
+        self._syncing_seq: bool = False
 
         self._install_crash_hooks()
         self._build_ui()
@@ -238,6 +241,7 @@ class App:
         self._bind_shortcuts()
         self.apply_theme(runtime=True)
         self._load_dictionary(silent=True)
+        self._refresh_seq_ui()
         self._refresh_slots_label()
         self._refresh_presets_combo()
         self._update_adv_subtitle()
@@ -695,7 +699,7 @@ class App:
         self.seg_mode = SegmentedControl(
             col_mode, self.var_mode,
             [("动作", "action"), ("服装", "clothing"), ("混合", "mixed")],
-            command=lambda _v: self._note_pending(),
+            command=lambda _v: self._on_pool_filter_change(),
             min_width=180, palette=self.p,
         )
         self.seg_mode.pack(fill="x")
@@ -740,11 +744,71 @@ class App:
         self._themed_widgets.append(self.seg_speed)
         self._iseg(self.seg_speed, ["seg_speed_std", "seg_speed_fast", "seg_speed_super"])
 
+        # 抽样方式（随机 / 顺序）+ 一键跑满动作 / 服饰 / 全部
+        r_order = ttk.Frame(b1, style="Card.TFrame")
+        r_order.pack(fill="x", pady=(0, 7))
+        self._r_order = r_order
+        self._il(ttk.Label(r_order, text="抽样方式", style="CardMuted.TLabel"), "lbl_order_mode").pack(side="left")
+        self.var_order = tk.StringVar(value=self.cfg.get("order_mode", "random"))
+        self.seg_order = SegmentedControl(
+            r_order, self.var_order,
+            [("随机", "random"), ("顺序", "sequential")],
+            command=lambda _v: self._on_order_mode_change(),
+            height=26, min_width=138, font_size=8, palette=self.p,
+        )
+        self.seg_order.pack(side="left", padx=(6, 8))
+        self._themed_widgets.append(self.seg_order)
+        self._iseg(self.seg_order, ["seg_order_rand", "seg_order_seq"])
+
+        for ikey, txt, mk, tip in (
+            ("btn_full_mixed", "跑满全部", "mixed", "一键切换「混合 + 顺序」并设范围 1 ~ 末尾，跑满全部可用 TAG 组"),
+            ("btn_full_clothing", "跑满服饰", "clothing", "一键切换「服装 + 顺序」并设范围 1 ~ 末尾，跑满全部服饰 TAG 组"),
+            ("btn_full_action", "跑满动作", "action", "一键切换「动作 + 顺序」并设范围 1 ~ 末尾，跑满全部动作 TAG 组"),
+        ):
+            bf = GlassButton(r_order, text=txt, command=lambda m=mk: self._on_run_all_preset(m),
+                             variant="secondary", height=24, min_width=64, radius=8,
+                             font_size=8, surface_key="surface", palette=self.p)
+            bf.pack(side="right", padx=(4, 0))
+            self._themed_widgets.append(bf)
+            self._ib(bf, ikey)
+            Tooltip(bf, tip)
+
+        # 顺序范围行（仅在「顺序」模式显示：从第 N ~ M 组 + 到末尾 + 首尾组名预览）
+        self.r_seq_box = ttk.Frame(b1, style="Card.TFrame")
+        r_seq1 = ttk.Frame(self.r_seq_box, style="Card.TFrame")
+        r_seq1.pack(fill="x")
+        self._il(ttk.Label(r_seq1, text="顺序范围", style="CardMuted.TLabel"), "lbl_seq_range").pack(side="left")
+        self._il(ttk.Label(r_seq1, text="第", style="Card.TLabel"), "lbl_seq_from").pack(side="left", padx=(6, 3))
+        self.var_seq_start = tk.StringVar(value=str(self.cfg.get("seq_start", 1)))
+        self.sp_seq_start = ttk.Spinbox(r_seq1, from_=1, to=99999, width=5, textvariable=self.var_seq_start)
+        self.sp_seq_start.pack(side="left")
+        ttk.Label(r_seq1, text="~", style="CardMuted.TLabel").pack(side="left", padx=4)
+        init_end = int(self.cfg.get("seq_end", 0) or 0)
+        self.var_seq_end = tk.StringVar(value=str(init_end) if init_end > 0 else "")
+        self.sp_seq_end = ttk.Spinbox(r_seq1, from_=1, to=99999, width=5, textvariable=self.var_seq_end)
+        self.sp_seq_end.pack(side="left")
+        self._il(ttk.Label(r_seq1, text="组", style="CardMuted.TLabel"), "lbl_grp_unit").pack(side="left", padx=(3, 6))
+        btn_end = GlassButton(r_seq1, text="到末尾", command=self._on_seq_to_end,
+                              variant="secondary", height=23, min_width=52, radius=8,
+                              font_size=8, surface_key="surface", palette=self.p)
+        btn_end.pack(side="left")
+        self._themed_widgets.append(btn_end)
+        self._ib(btn_end, "btn_seq_to_end")
+        Tooltip(btn_end, "将结束位置设为当前池最后一组（从起始组一直跑到末尾）")
+        self.lbl_seq_count = ttk.Label(r_seq1, text="", style="CardSmall.TLabel")
+        self.lbl_seq_count.pack(side="right")
+
+        self.lbl_seq_preview = ttk.Label(self.r_seq_box, text="", style="CardSmall.TLabel",
+                                         anchor="w", justify="left", wraplength=620)
+        self.lbl_seq_preview.pack(fill="x", pady=(3, 0))
+        if self.var_order.get() == "sequential":
+            self.r_seq_box.pack(fill="x", pady=(0, 8))
+
         r4 = ttk.Frame(b1, style="Card.TFrame")
         r4.pack(fill="x", pady=(0, 9))
         self.var_r18g = tk.BooleanVar(value=bool(self.cfg["include_r18g"]))
         self.chk_r18g = AppleCheckbox(r4, self.var_r18g, text="含 R18G / 异种",
-                                      command=self._note_pending, palette=self.p)
+                                      command=self._on_pool_filter_change, palette=self.p)
         self.chk_r18g.pack(side="left")
         self._themed_widgets.append(self.chk_r18g)
         self._ic(self.chk_r18g, "chk_r18g")
@@ -790,6 +854,29 @@ class App:
         self._themed_widgets.append(card_lora)
         self._icard(card_lora, "card_lora_title", "card_lora_sub")
         bl = card_lora.body
+
+        # 角色预设快捷条（提示词 + LoRA 一键保存与载入，与「提示词」页共享同一预设列表）
+        rl0 = ttk.Frame(bl, style="Card.TFrame")
+        rl0.pack(fill="x", pady=(0, 7))
+        self._il(ttk.Label(rl0, text="角色预设", style="CardMuted.TLabel"), "lbl_char_preset").pack(side="left")
+        self.var_preset = tk.StringVar(value="")
+        self.cbo_preset_quick = ttk.Combobox(rl0, textvariable=self.var_preset,
+                                             state="readonly", width=18)
+        self.cbo_preset_quick.pack(side="left", padx=(6, 4), fill="x", expand=True)
+        Tooltip(self.cbo_preset_quick, "选择角色预设：一键载入/保存整套 ①②③⑤⑥ 提示词 + 当前角色 LoRA 与强度")
+        btn_pl = GlassButton(rl0, text="载入", command=self.on_load_preset,
+                             variant="secondary", height=25, min_width=46, radius=8,
+                             font_size=8, surface_key="surface", palette=self.p)
+        btn_pl.pack(side="left", padx=(0, 4))
+        self._themed_widgets.append(btn_pl)
+        self._ib(btn_pl, "btn_load")
+        btn_ps = GlassButton(rl0, text="存预设", command=self.on_save_preset,
+                             variant="secondary", height=25, min_width=54, radius=8,
+                             font_size=8, surface_key="surface", palette=self.p)
+        btn_ps.pack(side="left")
+        self._themed_widgets.append(btn_ps)
+        self._ib(btn_ps, "btn_save_preset_short")
+        Tooltip(btn_ps, "将当前 ①②③⑤⑥ 提示词与下方角色 LoRA/强度一起保存为预设")
 
         rl1 = ttk.Frame(bl, style="Card.TFrame")
         rl1.pack(fill="x", pady=(0, 7))
@@ -909,6 +996,29 @@ class App:
         self._ic(chk_do, "chk_del_output")
         Tooltip(chk_do, "勾选后一键「删龟图」会同时删除 output 目录带 prompts 的原图（默认关闭，保留原图）")
 
+        rp4 = ttk.Frame(bp, style="Card.TFrame")
+        rp4.pack(fill="x", pady=(8, 0))
+        self._il(ttk.Label(rp4, text="_Share_ 格式", style="Card.TLabel"), "lbl_share_fmt").pack(side="left")
+        self.var_share_format = tk.StringVar(value=self.cfg.get("share_format", "png"))
+        self.seg_share_fmt = SegmentedControl(
+            rp4, self.var_share_format,
+            [("PNG", "png"), ("JPG", "jpg"), ("WebP", "webp")],
+            command=lambda _v: self._on_share_format_change(),
+            height=24, min_width=162, font_size=8, palette=self.p,
+        )
+        self.seg_share_fmt.pack(side="left", padx=(6, 10))
+        self._themed_widgets.append(self.seg_share_fmt)
+        Tooltip(self.seg_share_fmt, "设置 _Share_ 文件夹内无工作流分享副本的输出格式（选 JPG/WebP 可大幅省空间；output 主图始终保留完整 PNG）")
+
+        self._il(ttk.Label(rp4, text="画质", style="CardMuted.TLabel"), "lbl_share_qual").pack(side="left")
+        self.var_share_quality = tk.StringVar(value=str(self.cfg.get("share_quality", 95)))
+        self.sp_share_qual = ttk.Spinbox(rp4, from_=50, to=100, increment=5, width=4,
+                                         textvariable=self.var_share_quality)
+        self.sp_share_qual.pack(side="left", padx=(5, 2))
+        ttk.Label(rp4, text="%", style="CardMuted.TLabel").pack(side="left")
+        self._il(ttk.Label(rp4, text="仅影响 _Share_ 无词副本", style="CardSmall.TLabel"), "lbl_share_hint").pack(side="right")
+        self._sync_share_quality_state()
+
         # ---------------- Collapsible 1: 高级 · 路径与服务地址（默认收起） ----------------
         self.sec_adv = CollapsibleSection(
             left, title="高级 · 路径与服务地址", subtitle="", expanded=False, palette=self.p
@@ -973,7 +1083,11 @@ class App:
             style="CardSmall.TLabel", wraplength=560, justify="left",
         ), "batch_tools_hint").grid(row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
-        for v in (self.var_count, self.var_min, self.var_max, self.var_prefix, self.var_lora_strength, self.var_fixed_seed):
+        self.var_count.trace_add("write", lambda *_: self._on_count_change())
+        self.var_seq_start.trace_add("write", lambda *_: self._on_seq_bounds_change())
+        self.var_seq_end.trace_add("write", lambda *_: self._on_seq_bounds_change())
+        self.var_skip_groups.trace_add("write", lambda *_: self._refresh_seq_ui(clamp_end=True))
+        for v in (self.var_min, self.var_max, self.var_prefix, self.var_lora_strength, self.var_fixed_seed, self.var_share_quality):
             v.trace_add("write", lambda *_: self._note_pending())
 
     def _build_prompt_tab(self, parent: ttk.Frame) -> None:
@@ -986,8 +1100,7 @@ class App:
         self._themed_widgets.append(bar_card)
         bar_top = bar_card.body
 
-        self._il(ttk.Label(bar_top, text="预设", style="CardMuted.TLabel"), "lbl_preset").pack(side="left")
-        self.var_preset = tk.StringVar(value="")
+        self._il(ttk.Label(bar_top, text="预设（含LoRA）", style="CardMuted.TLabel"), "lbl_preset").pack(side="left")
         self.cbo_preset = ttk.Combobox(bar_top, textvariable=self.var_preset,
                                        state="readonly", width=15)
         self.cbo_preset.pack(side="left", padx=(6, 4))
@@ -1642,6 +1755,8 @@ class App:
                 wrap = max(280, width - 42)
                 if hasattr(self, "lbl_stats"):
                     self.lbl_stats.configure(wraplength=wrap)
+                if hasattr(self, "lbl_seq_preview"):
+                    self.lbl_seq_preview.configure(wraplength=wrap)
                 if hasattr(self, "lbl_lora_slots"):
                     self.lbl_lora_slots.configure(wraplength=wrap)
             except Exception:
@@ -1833,6 +1948,7 @@ class App:
         self._refresh_base_model_label()
         self._refresh_slots_label()
         self._refresh_stats_text()
+        self._refresh_seq_ui()
         self._update_len_label()
         self._refresh_topbar_metrics()
         self._render_gpu_stats(self._last_gpu, keep_busy=self._gpu_busy)
@@ -2067,9 +2183,198 @@ class App:
         self._last_dict_stats = s
         self._refresh_stats_text()
         self._refresh_dict_quick_combo()
+        self._refresh_seq_ui(clamp_end=True)
         if not silent:
             self._log(f"字典已载入：共 {s['total']} 组（动作 {s['action']} / 服装 {s['clothing']} / R18G {s['r18g']}）", "ok")
         return True
+
+    # ================================================================ Sequential Tag Range & Run-All
+    def _current_filtered_pool(self, mode_override: str | None = None) -> list:
+        if not self.groups:
+            return []
+        mode = mode_override or self.var_mode.get() or "action"
+        inc_r18g = bool(self.var_r18g.get())
+        skip_expr = self.var_skip_groups.get().strip() if hasattr(self, "var_skip_groups") else ""
+        try:
+            return filter_pool(self.groups, mode, inc_r18g, skip_expr)
+        except Exception:
+            return []
+
+    def _sync_share_quality_state(self) -> None:
+        if not hasattr(self, "sp_share_qual"):
+            return
+        fmt = (self.var_share_format.get() or "png").strip().lower()
+        self.sp_share_qual.configure(state="disabled" if fmt == "png" else "normal")
+
+    def _on_share_format_change(self) -> None:
+        self._sync_share_quality_state()
+        self._note_pending()
+
+    def _on_pool_filter_change(self) -> None:
+        self._note_pending()
+        self._refresh_seq_ui(clamp_end=True)
+
+    def _on_order_mode_change(self) -> None:
+        is_seq = (self.var_order.get() == "sequential")
+        if is_seq:
+            if not self.r_seq_box.winfo_manager():
+                self.r_seq_box.pack(fill="x", pady=(0, 8), after=self._r_order)
+            pool = self._current_filtered_pool()
+            if pool and not self.var_seq_end.get().strip():
+                self._syncing_seq = True
+                try:
+                    s1 = max(1, min(len(pool), int(self.var_seq_start.get() or 1)))
+                except ValueError:
+                    s1 = 1
+                try:
+                    cnt = max(1, int(self.var_count.get() or 10))
+                except ValueError:
+                    cnt = 10
+                e1 = min(len(pool), s1 + cnt - 1)
+                self.var_seq_start.set(str(s1))
+                self.var_seq_end.set(str(e1))
+                self.var_count.set(str(max(1, e1 - s1 + 1)))
+                self._syncing_seq = False
+        else:
+            if self.r_seq_box.winfo_manager():
+                self.r_seq_box.pack_forget()
+        self._refresh_seq_ui()
+        self._on_left_inner_cfg()
+        self._note_pending()
+
+    def _on_seq_bounds_change(self) -> None:
+        if self._syncing_seq or self.var_order.get() != "sequential":
+            return
+        pool = self._current_filtered_pool()
+        if not pool:
+            self._refresh_seq_ui()
+            return
+        try:
+            raw_s = int(self.var_seq_start.get().strip())
+        except ValueError:
+            self._refresh_seq_ui()
+            return
+        raw_e_str = self.var_seq_end.get().strip()
+        try:
+            raw_e = int(raw_e_str) if raw_e_str else len(pool)
+        except ValueError:
+            self._refresh_seq_ui()
+            return
+        s1, e1, n = resolve_sequential_range(len(pool), raw_s, raw_e)
+        self._syncing_seq = True
+        try:
+            self.var_count.set(str(n))
+        finally:
+            self._syncing_seq = False
+        self._refresh_seq_ui()
+        self._note_pending()
+
+    def _on_count_change(self) -> None:
+        self._note_pending()
+        if self._syncing_seq or self.var_order.get() != "sequential":
+            return
+        pool = self._current_filtered_pool()
+        if not pool:
+            return
+        try:
+            cnt = max(1, int(self.var_count.get().strip()))
+        except ValueError:
+            return
+        try:
+            s1 = max(1, min(len(pool), int(self.var_seq_start.get().strip() or 1)))
+        except ValueError:
+            s1 = 1
+        e1 = min(len(pool), s1 + cnt - 1)
+        self._syncing_seq = True
+        try:
+            self.var_seq_end.set(str(e1))
+        finally:
+            self._syncing_seq = False
+        self._refresh_seq_ui()
+
+    def _on_seq_to_end(self) -> None:
+        pool = self._current_filtered_pool()
+        if not pool:
+            return
+        try:
+            s1 = max(1, min(len(pool), int(self.var_seq_start.get().strip() or 1)))
+        except ValueError:
+            s1 = 1
+        e1 = len(pool)
+        self._syncing_seq = True
+        try:
+            self.var_seq_start.set(str(s1))
+            self.var_seq_end.set(str(e1))
+            self.var_count.set(str(max(1, e1 - s1 + 1)))
+        finally:
+            self._syncing_seq = False
+        self._refresh_seq_ui()
+        self._note_pending()
+
+    def _on_run_all_preset(self, mode_key: str) -> None:
+        self._syncing_seq = True
+        try:
+            self.var_mode.set(mode_key)
+            self.var_order.set("sequential")
+            if not self.r_seq_box.winfo_manager():
+                self.r_seq_box.pack(fill="x", pady=(0, 8), after=self._r_order)
+            pool = self._current_filtered_pool(mode_override=mode_key)
+            total = len(pool)
+            if total > 0:
+                self.var_seq_start.set("1")
+                self.var_seq_end.set(str(total))
+                self.var_count.set(str(total))
+        finally:
+            self._syncing_seq = False
+        self._refresh_seq_ui()
+        self._on_left_inner_cfg()
+        self._note_pending()
+        pool = self._current_filtered_pool(mode_override=mode_key)
+        names = {"action": "动作", "clothing": "服饰", "mixed": "全部（混合）"}
+        if pool:
+            self._log(
+                f"已设为一键跑满「{names.get(mode_key, mode_key)}」：顺序第 1 ~ {len(pool)} 组（共 {len(pool)} 组），"
+                f"核对设置后点「开始跑图」即可执行",
+                "info",
+            )
+        else:
+            self._log(f"当前筛选条件下「{names.get(mode_key, mode_key)}」池子为空", "warn")
+
+    def _refresh_seq_ui(self, clamp_end: bool = False) -> None:
+        if not hasattr(self, "lbl_seq_count"):
+            return
+        pool = self._current_filtered_pool()
+        total = len(pool)
+        if total <= 0:
+            self.lbl_seq_count.configure(text="")
+            self.lbl_seq_preview.configure(text=self._t("seq_range_empty"))
+            return
+        try:
+            raw_s = int(self.var_seq_start.get().strip() or 1)
+        except ValueError:
+            raw_s = 1
+        raw_e_str = self.var_seq_end.get().strip()
+        try:
+            raw_e = int(raw_e_str) if raw_e_str else 0
+        except ValueError:
+            raw_e = 0
+        s1, e1, n = resolve_sequential_range(total, raw_s, raw_e)
+        if clamp_end and self.var_order.get() == "sequential":
+            self._syncing_seq = True
+            try:
+                if raw_s > total:
+                    self.var_seq_start.set(str(s1))
+                if raw_e == 0 or raw_e > total or raw_e < s1:
+                    self.var_seq_end.set(str(e1))
+                self.var_count.set(str(n))
+            finally:
+                self._syncing_seq = False
+        self.lbl_seq_count.configure(text=self._t("seq_range_count", n=n, total=total))
+        first_t = pool[s1 - 1].title[:24]
+        last_t = pool[e1 - 1].title[:24]
+        self.lbl_seq_preview.configure(
+            text=self._t("seq_range_preview", s=s1, e=e1, first=first_t, last=last_t)
+        )
 
     # ================================================================ Prompts & Presets
     def _text_get(self, key: str) -> str:
@@ -2192,32 +2497,68 @@ class App:
         presets = self.cfg.get("prompt_presets") or {}
         names = sorted(presets.keys())
         self.cbo_preset.configure(values=names)
+        if hasattr(self, "cbo_preset_quick"):
+            self.cbo_preset_quick.configure(values=names)
         if names and self.var_preset.get() not in names:
             self.var_preset.set(names[0])
         elif not names:
             self.var_preset.set("")
 
     def on_save_preset(self) -> None:
-        name = simpledialog.askstring("保存提示词预设", "请输入预设名称（保存当前 ①②③⑤⑥）：",
-                                      parent=self.root)
+        lora_name = self.var_lora.get().strip()
+        try:
+            lora_strength = float(self.var_lora_strength.get() or 1.0)
+        except ValueError:
+            lora_strength = 1.0
+        lora_only = bool(self.var_lora_only.get())
+        lora_disp = f"{Path(lora_name).name} @ {lora_strength:g}" if lora_name else "跟随模板默认"
+        cur_name = self.var_preset.get().strip()
+        name = simpledialog.askstring(
+            "保存角色与提示词预设",
+            f"请输入预设名称（同时保存 ①②③⑤⑥ 提示词 + LoRA）：\n当前 LoRA：{lora_disp}",
+            initialvalue=cur_name,
+            parent=self.root,
+        )
         if not name or not name.strip():
             return
         name = name.strip()
         presets = dict(self.cfg.get("prompt_presets") or {})
-        presets[name] = {k: self._text_get(k) for k in EDITABLE_TEXT}
+        entry = {k: self._text_get(k) for k in EDITABLE_TEXT}
+        entry["lora_name"] = lora_name
+        entry["lora_strength"] = lora_strength
+        entry["lora_only"] = lora_only
+        presets[name] = entry
         self.cfg["prompt_presets"] = presets
         save_config(self.cfg)
         self._refresh_presets_combo()
         self.var_preset.set(name)
-        self._log(f"提示词预设已保存：{name}", "ok")
+        self._log(f"预设已保存：{name}（提示词 + LoRA：{lora_disp}）", "ok")
 
     def on_load_preset(self) -> None:
         name = self.var_preset.get().strip()
         presets = self.cfg.get("prompt_presets") or {}
         if not name or name not in presets:
-            messagebox.showinfo("提示词预设", "请先选择一个已保存的预设。")
+            messagebox.showinfo("预设", "请先选择一个已保存的预设。")
             return
-        self._fill_texts(presets[name], f"预设「{name}」")
+        entry = presets[name]
+        if not isinstance(entry, dict):
+            return
+        self._fill_texts(entry, f"预设「{name}」", log_it=False)
+        if "lora_name" in entry:
+            lname = str(entry.get("lora_name") or "").strip()
+            try:
+                lstr = float(entry.get("lora_strength", 1.0))
+            except (TypeError, ValueError):
+                lstr = 1.0
+            self.var_lora.set(lname)
+            self.var_lora_strength.set(f"{lstr:g}")
+            if "lora_only" in entry:
+                self.var_lora_only.set(bool(entry["lora_only"]))
+            self._mark_lora_touched()
+            lora_disp = f"{Path(lname).name} @ {lstr:g}" if lname else "跟随模板默认"
+            self._log(f"已载入预设「{name}」：提示词 + LoRA（{lora_disp}）", "ok")
+        else:
+            self._log(f"已载入预设「{name}」（旧版预设仅含提示词，保留当前 LoRA；重存一次即可绑定 LoRA）", "info")
         self._note_pending()
 
     def on_delete_preset(self) -> None:
@@ -2225,13 +2566,13 @@ class App:
         presets = dict(self.cfg.get("prompt_presets") or {})
         if not name or name not in presets:
             return
-        if not messagebox.askyesno("删除预设", f"确定删除提示词预设「{name}」？"):
+        if not messagebox.askyesno("删除预设", f"确定删除预设「{name}」？"):
             return
         presets.pop(name, None)
         self.cfg["prompt_presets"] = presets
         save_config(self.cfg)
         self._refresh_presets_combo()
-        self._log(f"已删除提示词预设：{name}", "muted")
+        self._log(f"已删除预设：{name}", "muted")
 
     # ================================================================ LoRA & Freeze Notice
     def on_refresh_loras(self):
@@ -2313,12 +2654,16 @@ class App:
             short = Path(name).name
             if len(short) > 20:
                 short = short[:18] + "…"
-            parts.append(f"{key}={short}{'(on)' if on else ''}")
+            if on or len(slots) <= 4 or len(parts) < 3:
+                parts.append(f"{key}={short}{'(on)' if on else ''}")
             if on and name and not active:
                 active = self._t("lora_active", name=Path(name).name, slot=key, strength=f"{strength:g}")
         sep = "  " if self.lang == "en" else "　"
+        slots_txt = sep.join(parts)
+        if len(slots) > 4:
+            slots_txt += sep + self._t("lora_slots_more", total=len(slots))
         self.lbl_lora_slots.configure(
-            text=(active + sep if active else "") + self._t("lora_slots_prefix") + sep.join(parts)
+            text=(active + sep if active else "") + self._t("lora_slots_prefix") + slots_txt
         )
         self._sync_lora_field()
 
@@ -2522,11 +2867,27 @@ class App:
         cfg["gallery_panel_open"] = bool(self._gallery_open)
         cfg["delete_shared"] = bool(self.var_del_shared.get())
         cfg["delete_output"] = bool(self.var_del_output.get())
+        sf = (self.var_share_format.get() or "png").strip().lower()
+        cfg["share_format"] = sf if sf in ("png", "jpg", "webp") else "png"
+        try:
+            cfg["share_quality"] = max(50, min(100, int(self.var_share_quality.get() or 95)))
+        except ValueError:
+            cfg["share_quality"] = 95
         try:
             cfg["count"] = max(1, int(self.var_count.get() or 1))
         except ValueError:
             cfg["count"] = 1
         cfg["mode"] = self.var_mode.get()
+        cfg["order_mode"] = "sequential" if self.var_order.get() == "sequential" else "random"
+        try:
+            cfg["seq_start"] = max(1, int(self.var_seq_start.get().strip() or 1))
+        except ValueError:
+            cfg["seq_start"] = 1
+        raw_se = self.var_seq_end.get().strip()
+        try:
+            cfg["seq_end"] = max(0, int(raw_se)) if raw_se else 0
+        except ValueError:
+            cfg["seq_end"] = 0
         cfg["include_r18g"] = bool(self.var_r18g.get())
         try:
             cfg["min_images"] = max(1, int(self.var_min.get() or 1))
@@ -2604,6 +2965,9 @@ class App:
             dictionary=cfg["dictionary"],
             count=count,
             mode=cfg["mode"],
+            order_mode=cfg.get("order_mode", "random"),
+            seq_start=int(cfg.get("seq_start", 1) or 1),
+            seq_end=int(cfg.get("seq_end", 0) or 0),
             include_r18g=bool(cfg["include_r18g"]),
             min_images=int(cfg["min_images"]),
             max_images=int(cfg["max_images"]),
@@ -2619,6 +2983,8 @@ class App:
             lora_name=cfg.get("lora_name", ""),
             lora_strength=float(cfg.get("lora_strength") or 1.0),
             lora_only=bool(cfg.get("lora_only", True)),
+            share_format=str(cfg.get("share_format", "png") or "png"),
+            share_quality=int(cfg.get("share_quality", 95) or 95),
             node_overrides=self._active_node_overrides(),
             job_timeout=int(cfg.get("job_timeout") or 900),
             retry_count=int(cfg.get("retry_count", 1)),
@@ -2630,6 +2996,21 @@ class App:
         if self.running or self._starting:
             return
         cfg = self._collect_config()
+        if count_override is None and cfg.get("order_mode") == "sequential":
+            pool = self._current_filtered_pool()
+            if pool:
+                s1, e1, n_seq = resolve_sequential_range(len(pool), cfg.get("seq_start", 1), cfg.get("seq_end", 0))
+                cfg["seq_start"] = s1
+                cfg["seq_end"] = e1
+                cfg["count"] = n_seq
+                self._syncing_seq = True
+                try:
+                    self.var_seq_start.set(str(s1))
+                    self.var_seq_end.set(str(e1))
+                    self.var_count.set(str(n_seq))
+                finally:
+                    self._syncing_seq = False
+                self._refresh_seq_ui()
         save_config(cfg)
         count = max(1, int(count_override or cfg["count"]))
         self._starting = True
@@ -2674,8 +3055,12 @@ class App:
         self._log("=" * 64, "header")
         mode_tag = (" · 超级快速" if cfg.get("speed_mode") == "super"
                     else (" · 快速模式" if cfg.get("fast_mode") else " · 标准模式"))
+        order_info = (
+            f"顺序 #{cfg.get('seq_start', 1)}~{cfg.get('seq_end') or '末'}"
+            if cfg.get("order_mode") == "sequential" else "随机"
+        )
         self._log(
-            f"{'追加批次' if count_override else '开始'}：{count} 组 · 来源 {cfg['mode']} · "
+            f"{'追加批次' if count_override else '开始'}：{count} 组 · {order_info} · 来源 {cfg['mode']} · "
             f"{'含' if cfg['include_r18g'] else '不含'} R18G · 每组 {cfg['min_images']}~{cfg['max_images']} 张"
             f"{mode_tag} · {'竖图' if cfg.get('portrait', True) else '横图'}"
             f"{' · LoRA ' + cfg['lora_name'] if cfg.get('lora_name') else ''}",
@@ -2933,12 +3318,17 @@ class App:
             self._current_group = ev.get("group") or ""
             self._target_groups = ev.get("total") or self._target_groups
             self.progress.configure(value=ev["index"] - 1)
-            self.lbl_status.configure(text=f"[{ev['index']}/{ev['total']}] {ev['group']}")
+            pos_tag = (
+                f" · #{ev['pool_pos']}/{ev['pool_total']}"
+                if (ev.get("order_mode") == "sequential" and ev.get("pool_pos"))
+                else ""
+            )
+            self.lbl_status.configure(text=f"[{ev['index']}/{ev['total']}{pos_tag}] {ev['group']}")
             self._refresh_topbar_metrics()
             chain = ev.get("chain") or ""
             note = "　（服装主题组：③ 服饰已按设置清空）" if ev.get("clear_clothing") else ""
             self._log(
-                f"[{ev['index']}/{ev['total']}] {ev['section']} › {ev['group']}"
+                f"[{ev['index']}/{ev['total']}{pos_tag}] {ev['section']} › {ev['group']}"
                 f"（{ev['repeat']} 张）{('　' + chain[:140]) if chain else ''}{note}",
                 "header",
             )

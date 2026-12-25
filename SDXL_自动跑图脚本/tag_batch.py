@@ -14,7 +14,7 @@ from pathlib import Path
 
 from tag_catalog import build_pool, load_dictionary, pool_stats
 from tag_config import load_config, save_config, APP_DIR
-from tag_engine import BatchRunner, ComfyClient, ComfyError, RunSettings
+from tag_engine import BatchRunner, ComfyClient, ComfyError, RunSettings, filter_pool, resolve_sequential_range
 from tag_workflow import load_api_template, validate_template
 
 
@@ -31,6 +31,10 @@ def main() -> int:
     parser.add_argument("count", nargs="?", type=int, help="跑多少组 tag")
     parser.add_argument("--count", dest="count_opt", type=int)
     parser.add_argument("--mode", choices=["action", "clothing", "mixed"], help="抽样来源")
+    parser.add_argument("--sequential", action="store_true", help="按字典顺序产图（替代随机抽样）")
+    parser.add_argument("--seq-start", type=int, help="顺序产图起始组（从 1 开始）")
+    parser.add_argument("--seq-end", type=int, help="顺序产图结束组（含该组，0=到末尾）")
+    parser.add_argument("--all", dest="run_all", action="store_true", help="一键顺序跑满当前抽样来源的全部组")
     parser.add_argument("--r18g", action="store_true", help="从 R18G 分区一起抽")
     parser.add_argument("--no-r18g", action="store_true", help="不抽 R18G（默认）")
     parser.add_argument("--dictionary", help="tag 字典 html 路径")
@@ -50,6 +54,8 @@ def main() -> int:
     parser.add_argument("--lora", help="角色 LoRA 文件名（如 小春_小白.safetensors）")
     parser.add_argument("--lora-strength", type=float, help="角色 LoRA 强度，默认 1.0")
     parser.add_argument("--lora-only", action="store_true", help="只启用这个 LoRA，关掉其它槽位")
+    parser.add_argument("--share-format", choices=["png", "jpg", "webp"], help="_Share_ 无工作流副本输出格式")
+    parser.add_argument("--share-quality", type=int, help="_Share_ JPG/WebP 压缩画质 (50~100)")
     parser.add_argument("--yes", action="store_true", help="不交互，直接用配置")
     args = parser.parse_args()
 
@@ -62,6 +68,15 @@ def main() -> int:
         cfg["server_url"] = args.server
     if args.mode:
         cfg["mode"] = args.mode
+    if args.sequential or args.run_all or args.seq_start is not None or args.seq_end is not None:
+        cfg["order_mode"] = "sequential"
+    if args.seq_start is not None:
+        cfg["seq_start"] = max(1, int(args.seq_start))
+    if args.seq_end is not None:
+        cfg["seq_end"] = max(0, int(args.seq_end))
+    if args.run_all:
+        cfg["seq_start"] = 1
+        cfg["seq_end"] = 0
     if args.r18g:
         cfg["include_r18g"] = True
     if args.no_r18g:
@@ -86,6 +101,10 @@ def main() -> int:
         cfg["lora_strength"] = args.lora_strength
     if args.lora_only:
         cfg["lora_only"] = True
+    if args.share_format:
+        cfg["share_format"] = args.share_format
+    if args.share_quality is not None:
+        cfg["share_quality"] = max(50, min(100, int(args.share_quality)))
 
     try:
         groups = load_dictionary(cfg["dictionary"])
@@ -99,21 +118,32 @@ def main() -> int:
     print("=" * 60)
 
     count = args.count_opt or args.count
-    if count is None and not args.yes:
+    if count is None and not args.yes and not args.run_all and cfg.get("order_mode") != "sequential":
         count = int(ask("要跑多少组 tag", str(cfg["count"])))
-    count = int(count or cfg["count"])
 
-    if not args.yes and not args.count_opt and not args.count:
+    if not args.yes and not args.count_opt and not args.count and not args.run_all and not args.mode:
         mode_in = ask("抽样来源 [1]动作场景 [2]服装主题 [3]混合", {"action": "1", "clothing": "2", "mixed": "3"}[cfg["mode"]])
         cfg["mode"] = {"1": "action", "2": "clothing", "3": "mixed"}.get(mode_in.strip(), cfg["mode"])
         r18 = ask("是否包含 R18G 分区 (y/N)", "y" if cfg["include_r18g"] else "n").lower()
         cfg["include_r18g"] = r18.startswith("y")
 
-    pool = build_pool(groups, cfg["mode"], cfg["include_r18g"])
+    pool = filter_pool(groups, cfg["mode"], cfg["include_r18g"], cfg.get("skip_groups", ""))
     if not pool:
         print("[错误] 当前筛选条件下没有可用的 tag 组")
         return 2
-    print(f"池子：{len(pool)} 组｜本次抽 {count} 组｜每组 {cfg['min_images']}~{cfg['max_images']} 张")
+    if cfg.get("order_mode") == "sequential":
+        s_start, s_end, rng_cnt = resolve_sequential_range(len(pool), cfg.get("seq_start", 1), cfg.get("seq_end", 0))
+        if count is None or args.run_all:
+            count = rng_cnt
+        else:
+            count = max(1, int(count))
+            s_end = min(len(pool), s_start + count - 1)
+        cfg["seq_start"] = s_start
+        cfg["seq_end"] = s_end
+        print(f"池子：{len(pool)} 组｜顺序产图：第 {s_start}~{s_end} 组（共 {count} 组）｜每组 {cfg['min_images']}~{cfg['max_images']} 张")
+    else:
+        count = max(1, int(count or cfg["count"]))
+        print(f"池子：{len(pool)} 组｜随机抽 {count} 组｜每组 {cfg['min_images']}~{cfg['max_images']} 张")
     if cfg.get("lora_name"):
         print(f"角色 LoRA：{cfg['lora_name']}（强度 {cfg.get('lora_strength', 1.0)}"
               f"{'，只启用这一个' if cfg.get('lora_only') else ''}）")
@@ -141,6 +171,9 @@ def main() -> int:
         dictionary=cfg["dictionary"],
         count=count,
         mode=cfg["mode"],
+        order_mode=cfg.get("order_mode", "random"),
+        seq_start=int(cfg.get("seq_start", 1) or 1),
+        seq_end=int(cfg.get("seq_end", 0) or 0),
         include_r18g=cfg["include_r18g"],
         min_images=int(cfg["min_images"]),
         max_images=int(cfg["max_images"]),
@@ -156,6 +189,8 @@ def main() -> int:
         lora_name=cfg.get("lora_name", ""),
         lora_strength=float(cfg.get("lora_strength") or 1.0),
         lora_only=bool(cfg.get("lora_only", True)),
+        share_format=str(cfg.get("share_format", "png") or "png"),
+        share_quality=int(cfg.get("share_quality", 95) or 95),
         job_timeout=int(cfg.get("job_timeout") or 900),
         retry_count=int(cfg.get("retry_count", 1)),
     )

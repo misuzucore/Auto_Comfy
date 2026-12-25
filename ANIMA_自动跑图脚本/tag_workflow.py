@@ -335,6 +335,8 @@ def build_prompt(
     lora_strength: float = 1.0,
     lora_only: bool = False,
     lora_slot: str | None = None,
+    share_format: str | None = None,
+    share_quality: int | None = None,
     node_overrides: dict | None = None,
     nodes: dict | None = None,
 ) -> dict:
@@ -371,6 +373,24 @@ def build_prompt(
                 inputs["filename_prefix"] = prefix
             if "filename_number_start" in inputs:
                 inputs["filename_number_start"] = "false"
+
+    if share_format:
+        sf = str(share_format).strip().lower()
+        if sf == "jpeg":
+            sf = "jpg"
+        if sf in ("png", "jpg", "webp"):
+            img_save = api.get(str(nodes["imagesave"]))
+            if img_save and isinstance(img_save.get("inputs"), dict):
+                ins = img_save["inputs"]
+                if "extension" in ins or img_save.get("class_type") == "Image Save":
+                    ins["extension"] = sf
+                    if sf in ("jpg", "webp"):
+                        q = max(50, min(100, int(share_quality or 95)))
+                        ins["quality"] = q
+                        if sf == "jpg":
+                            ins["optimize_image"] = "true"
+                        elif sf == "webp":
+                            ins["lossless_webp"] = "false"
     return api
 
 

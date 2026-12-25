@@ -28,6 +28,9 @@ KNOWN_NODE_PACKS: dict[str, tuple[str, str]] = {
     "Switch any [Crystools]": ("ComfyUI-Crystools", "https://github.com/crystian/ComfyUI-Crystools"),
     "Switch image [Crystools]": ("ComfyUI-Crystools", "https://github.com/crystian/ComfyUI-Crystools"),
     "Switch string [Crystools]": ("ComfyUI-Crystools", "https://github.com/crystian/ComfyUI-Crystools"),
+    "AnimaTagSections": ("ANIMA 分段标签整理与 Tiefsee 元数据本地自定义节点", ""),
+    "AnimaSaveWithTags": ("ANIMA 分段标签整理与 Tiefsee 元数据本地自定义节点", ""),
+    "PreviewAny": ("comfy-core 内置节点（请更新 ComfyUI 至较新版本）", ""),
 }
 
 # class_type -> (input_field, zh_kind, en_kind, folder_hint)

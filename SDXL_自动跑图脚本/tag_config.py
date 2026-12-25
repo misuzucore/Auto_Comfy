@@ -29,8 +29,13 @@ def default_config() -> dict:
         "window_h": 0,
         "delete_shared": True,
         "delete_output": False,
+        "share_format": "png",       # _Share_ 无词副本输出格式：png / jpg / webp
+        "share_quality": 95,         # JPG / WebP 压缩画质 (50~100)
         "count": 100,
         "mode": "action",
+        "order_mode": "random",      # random / sequential
+        "seq_start": 1,              # 顺序产图起始组（1 开始）
+        "seq_end": 0,                # 顺序产图结束组（0 = 到末尾）
         "include_r18g": False,
         "min_images": 1,
         "max_images": 2,
@@ -91,6 +96,14 @@ def load_config() -> dict:
     cfg["acrylic_enabled"] = bool(cfg.get("acrylic_enabled", True))
     cfg["delete_shared"] = bool(cfg.get("delete_shared", True))
     cfg["delete_output"] = bool(cfg.get("delete_output", False))
+    sf = str(cfg.get("share_format", "png") or "png").strip().lower()
+    if sf == "jpeg":
+        sf = "jpg"
+    cfg["share_format"] = sf if sf in ("png", "jpg", "webp") else "png"
+    try:
+        cfg["share_quality"] = max(50, min(100, int(cfg.get("share_quality", 95) or 95)))
+    except (TypeError, ValueError):
+        cfg["share_quality"] = 95
     cfg["gallery_panel_open"] = bool(cfg.get("gallery_panel_open", True))
     try:
         lv = int(cfg.get("layout_version", 0) or 0)
@@ -113,6 +126,15 @@ def load_config() -> dict:
     except (TypeError, ValueError):
         cfg["gallery_limit"] = 50
     cfg["extend_apply"] = bool(cfg.get("extend_apply", False))
+    cfg["order_mode"] = "sequential" if str(cfg.get("order_mode", "random")).lower() == "sequential" else "random"
+    try:
+        cfg["seq_start"] = max(1, int(cfg.get("seq_start", 1) or 1))
+    except (TypeError, ValueError):
+        cfg["seq_start"] = 1
+    try:
+        cfg["seq_end"] = max(0, int(cfg.get("seq_end", 0) or 0))
+    except (TypeError, ValueError):
+        cfg["seq_end"] = 0
     cfg["log_collapse_stages"] = bool(cfg.get("log_collapse_stages", False))
     try:
         cfg["retry_count"] = max(0, min(5, int(cfg.get("retry_count", 1))))
