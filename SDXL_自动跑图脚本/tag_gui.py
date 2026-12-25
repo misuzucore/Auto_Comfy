@@ -708,17 +708,26 @@ class App:
 
         col_port = ttk.Frame(g2, style="Card.TFrame")
         col_port.grid(row=0, column=1, sticky="we")
-        self._il(ttk.Label(col_port, text="画幅方向", style="CardMuted.TLabel"), "lbl_aspect").pack(anchor="w", pady=(0, 4))
-        (pw, ph), (lw, lh) = self._canvas_sizes()
-        self.var_portrait = tk.BooleanVar(value=bool(self.cfg.get("portrait", True)))
+        port_head = ttk.Frame(col_port, style="Card.TFrame")
+        port_head.pack(fill="x", pady=(0, 4))
+        self._il(ttk.Label(port_head, text="画幅方向", style="CardMuted.TLabel"), "lbl_aspect").pack(side="left")
+        self.lbl_aspect_hint = ttk.Label(port_head, text="", style="CardSmall.TLabel")
+        self.lbl_aspect_hint.pack(side="right")
+        init_aspect = str(self.cfg.get("aspect_mode", "") or "").strip().lower()
+        if init_aspect not in ("portrait", "landscape", "random"):
+            init_aspect = "portrait" if bool(self.cfg.get("portrait", True)) else "landscape"
+        self.var_aspect = tk.StringVar(value=init_aspect)
         self.seg_portrait = SegmentedControl(
-            col_port, self.var_portrait,
-            [(f"竖 {pw}×{ph}", True), (f"横 {lw}×{lh}", False)],
-            command=lambda _v: (self._note_pending(), self._update_speed_hint()),
+            col_port, self.var_aspect,
+            [("竖图", "portrait"), ("横图", "landscape"), ("随机", "random")],
+            command=lambda _v: (self._note_pending(), self._update_aspect_hint(), self._update_speed_hint()),
             min_width=180, palette=self.p,
         )
         self.seg_portrait.pack(fill="x")
         self._themed_widgets.append(self.seg_portrait)
+        self._iseg(self.seg_portrait, ["seg_aspect_port", "seg_aspect_land", "seg_aspect_rand"])
+        Tooltip(self.seg_portrait, "选择竖图、横图，或「随机」让每张成图随机抽取竖/横画幅")
+        self._update_aspect_hint()
 
         r3 = ttk.Frame(b1, style="Card.TFrame")
         r3.pack(fill="x", pady=(0, 9))
@@ -1935,11 +1944,7 @@ class App:
                 seg.set_labels([tr(L, k) for k in keys])
             except Exception:
                 pass
-        (pw, ph), (lw, lh) = self._canvas_sizes()
-        self.seg_portrait.set_labels([
-            self._t("seg_portrait", w=pw, h=ph),
-            self._t("seg_landscape", w=lw, h=lh),
-        ])
+        self._update_aspect_hint()
         self.sec_adv.set_title(self._t("sec_adv_title"))
         self.sec_batch.set_title(self._t("sec_batch_title"))
         self.sec_batch.set_subtitle(self._t("sec_batch_sub"))
@@ -2031,15 +2036,29 @@ class App:
         api = Path(self.var_api.get().strip()).name if self.var_api.get().strip() else "—"
         self.sec_adv.set_subtitle(f"{srv} · {api}")
 
+    def _update_aspect_hint(self) -> None:
+        if not hasattr(self, "lbl_aspect_hint"):
+            return
+        am = (self.var_aspect.get() or "portrait").strip().lower()
+        (pw, ph), (lw, lh) = self._canvas_sizes()
+        if am == "random":
+            txt = self._t("aspect_hint_rand")
+        elif am == "landscape":
+            txt = f"{lw}×{lh}"
+        else:
+            txt = f"{pw}×{ph}"
+        self.lbl_aspect_hint.configure(text=txt)
+
     def _update_speed_hint(self) -> None:
         speed = self.var_speed.get()
-        portrait = bool(self.var_portrait.get())
+        am = (self.var_aspect.get() or "portrait").strip().lower()
         dims = {
             "standard": ("2560×3840", "3840×2560"),
             "fast": ("1280×1920", "1920×1280"),
             "super": ("1024×1536", "1536×1024"),
         }
-        w_h = dims.get(speed, dims["standard"])[0 if portrait else 1]
+        p_wh, l_wh = dims.get(speed, dims["standard"])
+        w_h = f"{p_wh} / {l_wh}" if am == "random" else (l_wh if am == "landscape" else p_wh)
         eta_key = {"standard": "eta_std", "fast": "eta_fast", "super": "eta_super"}.get(speed, "eta_std")
         self.lbl_speed_hint.configure(text=self._t("speed_hint", wh=w_h, eta=self._t(eta_key)))
 
@@ -2910,7 +2929,9 @@ class App:
         speed = self.var_speed.get()
         cfg["speed_mode"] = speed
         cfg["fast_mode"] = (speed == "fast")
-        cfg["portrait"] = bool(self.var_portrait.get())
+        am = (self.var_aspect.get() or "portrait").strip().lower()
+        cfg["aspect_mode"] = am if am in ("portrait", "landscape", "random") else "portrait"
+        cfg["portrait"] = (cfg["aspect_mode"] != "landscape")
         cfg["theme"] = self.theme_name
         cfg["language"] = self.lang
         try:
@@ -2980,6 +3001,7 @@ class App:
             fast_mode=(cfg.get("speed_mode") == "fast"),
             super_fast=(cfg.get("speed_mode") == "super"),
             portrait=bool(cfg.get("portrait", True)),
+            aspect_mode=str(cfg.get("aspect_mode", "") or ""),
             lora_name=cfg.get("lora_name", ""),
             lora_strength=float(cfg.get("lora_strength") or 1.0),
             lora_only=bool(cfg.get("lora_only", True)),
@@ -3059,10 +3081,13 @@ class App:
             f"顺序 #{cfg.get('seq_start', 1)}~{cfg.get('seq_end') or '末'}"
             if cfg.get("order_mode") == "sequential" else "随机"
         )
+        aspect_info = {"portrait": "竖图", "landscape": "横图", "random": "画幅随机"}.get(
+            cfg.get("aspect_mode", "portrait"), "竖图" if cfg.get("portrait", True) else "横图"
+        )
         self._log(
             f"{'追加批次' if count_override else '开始'}：{count} 组 · {order_info} · 来源 {cfg['mode']} · "
             f"{'含' if cfg['include_r18g'] else '不含'} R18G · 每组 {cfg['min_images']}~{cfg['max_images']} 张"
-            f"{mode_tag} · {'竖图' if cfg.get('portrait', True) else '横图'}"
+            f"{mode_tag} · {aspect_info}"
             f"{' · LoRA ' + cfg['lora_name'] if cfg.get('lora_name') else ''}",
             "header",
         )
@@ -3371,8 +3396,12 @@ class App:
             self._shot_started_at = time.time()
             self.progress.configure(value=ev["index"])
             self._refresh_topbar_metrics()
+            ori_tag = (
+                f" [{'竖' if ev.get('portrait', True) else '横'}]"
+                if ev.get("aspect_mode") == "random" else ""
+            )
             self._log(
-                f"　✓ 第 {ev['shot']}/{ev['repeat']} 张 seed={ev['seed']} → {', '.join(ev['images'][:2])}",
+                f"　✓ 第 {ev['shot']}/{ev['repeat']} 张{ori_tag} seed={ev['seed']} → {', '.join(ev['images'][:2])}",
                 "ok",
             )
         elif kind == "loras":

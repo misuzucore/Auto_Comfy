@@ -53,6 +53,7 @@ def default_config() -> dict:
         "lora_only": True,
         "speed_mode": "standard",  # standard / fast / super
         "portrait": True,
+        "aspect_mode": "portrait",  # portrait / landscape / random
         "extend_count": 10,
         "extend_apply": False,
         "fast_mode": False,
@@ -126,6 +127,13 @@ def load_config() -> dict:
     except (TypeError, ValueError):
         cfg["gallery_limit"] = 50
     cfg["extend_apply"] = bool(cfg.get("extend_apply", False))
+    am = str(cfg.get("aspect_mode", "") or "").strip().lower()
+    if am not in ("portrait", "landscape", "random"):
+        am = "portrait" if bool(cfg.get("portrait", True)) else "landscape"
+    if isinstance(saved, dict) and "aspect_mode" not in saved and "portrait" in saved:
+        am = "portrait" if bool(saved.get("portrait", True)) else "landscape"
+    cfg["aspect_mode"] = am
+    cfg["portrait"] = (am != "landscape")
     cfg["order_mode"] = "sequential" if str(cfg.get("order_mode", "random")).lower() == "sequential" else "random"
     try:
         cfg["seq_start"] = max(1, int(cfg.get("seq_start", 1) or 1))

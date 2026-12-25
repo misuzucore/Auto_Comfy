@@ -54,6 +54,8 @@ def main() -> int:
                         help="竖图 1024x1536")
     parser.add_argument("--landscape", dest="portrait", action="store_false",
                         help="横图 1536x1024")
+    parser.add_argument("--random-aspect", action="store_true",
+                        help="每张随机抽取竖图或横图")
     parser.add_argument("--lora", help="角色 LoRA 文件名（如 小春_小白.safetensors）")
     parser.add_argument("--lora-strength", type=float, help="角色 LoRA 强度，默认 1.0")
     parser.add_argument("--lora-only", action="store_true", help="只启用这个 LoRA，关掉其它槽位")
@@ -104,6 +106,10 @@ def main() -> int:
         cfg["modules"] = {k: (k in wanted) for k in (cfg.get("modules") or {})}
     if args.portrait is not None:
         cfg["portrait"] = bool(args.portrait)
+        cfg["aspect_mode"] = "portrait" if args.portrait else "landscape"
+    if args.random_aspect:
+        cfg["aspect_mode"] = "random"
+        cfg["portrait"] = True
     if args.lora:
         cfg["lora_name"] = args.lora
     if args.lora_strength is not None:
@@ -154,7 +160,10 @@ def main() -> int:
         count = max(1, int(count or cfg["count"]))
         print(f"池子：{len(pool)} 组｜随机抽 {count} 组｜每组 {cfg['min_images']}~{cfg['max_images']} 张")
     mods = [k for k, v in (cfg.get("modules") or {}).items() if v]
-    print(f"增强模块：{', '.join(mods) if mods else '全关（只跑基础生成）'}｜画幅：{'竖图' if cfg.get('portrait', True) else '横图'}")
+    am_txt = {"portrait": "竖图", "landscape": "横图", "random": "随机（竖/横）"}.get(
+        cfg.get("aspect_mode", "portrait"), "竖图"
+    )
+    print(f"增强模块：{', '.join(mods) if mods else '全关（只跑基础生成）'}｜画幅：{am_txt}")
     if cfg.get("lora_name"):
         print(f"角色 LoRA：{cfg['lora_name']}（强度 {cfg.get('lora_strength', 1.0)}"
               f"{'，只启用这一个' if cfg.get('lora_only') else ''}）")
@@ -196,6 +205,7 @@ def main() -> int:
         preview=False,
         modules=dict(cfg.get("modules") or {}),
         portrait=bool(cfg.get("portrait", True)),
+        aspect_mode=str(cfg.get("aspect_mode", "") or ""),
         lora_name=cfg.get("lora_name", ""),
         lora_strength=float(cfg.get("lora_strength") or 1.0),
         lora_only=bool(cfg.get("lora_only", True)),

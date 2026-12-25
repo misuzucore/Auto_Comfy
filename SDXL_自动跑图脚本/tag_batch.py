@@ -51,6 +51,8 @@ def main() -> int:
                         help="竖图（默认，1024x1536）")
     parser.add_argument("--landscape", dest="portrait", action="store_false",
                         help="横图 1536x1024")
+    parser.add_argument("--random-aspect", action="store_true",
+                        help="每张随机抽取竖图或横图")
     parser.add_argument("--lora", help="角色 LoRA 文件名（如 小春_小白.safetensors）")
     parser.add_argument("--lora-strength", type=float, help="角色 LoRA 强度，默认 1.0")
     parser.add_argument("--lora-only", action="store_true", help="只启用这个 LoRA，关掉其它槽位")
@@ -95,6 +97,10 @@ def main() -> int:
         cfg["fast_mode"] = False
     if args.portrait is not None:
         cfg["portrait"] = bool(args.portrait)
+        cfg["aspect_mode"] = "portrait" if args.portrait else "landscape"
+    if args.random_aspect:
+        cfg["aspect_mode"] = "random"
+        cfg["portrait"] = True
     if args.lora:
         cfg["lora_name"] = args.lora
     if args.lora_strength is not None:
@@ -186,6 +192,7 @@ def main() -> int:
         fast_mode=(cfg.get("speed_mode") == "fast"),
         super_fast=(cfg.get("speed_mode") == "super"),
         portrait=bool(cfg.get("portrait", True)),
+        aspect_mode=str(cfg.get("aspect_mode", "") or ""),
         lora_name=cfg.get("lora_name", ""),
         lora_strength=float(cfg.get("lora_strength") or 1.0),
         lora_only=bool(cfg.get("lora_only", True)),

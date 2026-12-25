@@ -223,6 +223,7 @@ class RunSettings:
     fast_mode: bool = False
     super_fast: bool = False
     portrait: bool = True
+    aspect_mode: str = ""         # "" (follow portrait) / portrait / landscape / random
     lora_name: str = ""
     lora_strength: float = 1.0
     lora_only: bool = True
@@ -234,6 +235,14 @@ class RunSettings:
     retry_count: int = 1
     start_group: str = ""
     skip_groups: str = ""
+
+
+def effective_aspect_mode(s: RunSettings) -> str:
+    """解析有效画幅模式：portrait / landscape / random（向后兼容仅传 portrait bool 的调用方）。"""
+    am = str(getattr(s, "aspect_mode", "") or "").strip().lower()
+    if am in ("portrait", "landscape", "random"):
+        return am
+    return "portrait" if bool(getattr(s, "portrait", True)) else "landscape"
 
 
 def make_prefix(prefix: str, batch_id: str, index: int, title: str) -> str:
@@ -459,8 +468,10 @@ class BatchRunner:
                 detail.append(f"顺序 #{int(new.seq_start or 1)}~{end_label}")
             if new.prefix != s.prefix:
                 detail.append(f"前缀 {new.prefix}")
-            if bool(new.portrait) != bool(s.portrait):
-                detail.append("竖图" if new.portrait else "横图")
+            new_am = effective_aspect_mode(new)
+            old_am = effective_aspect_mode(s)
+            if new_am != old_am:
+                detail.append({"portrait": "竖图", "landscape": "横图", "random": "画幅随机"}[new_am])
             if (new.fast_mode, new.super_fast) != (s.fast_mode, s.super_fast):
                 if new.super_fast:
                     detail.append("超级快速模式")
@@ -488,7 +499,8 @@ class BatchRunner:
             s.clear_clothing_node = new.clear_clothing_node
             s.fast_mode = new.fast_mode
             s.super_fast = new.super_fast
-            s.portrait = bool(new.portrait)
+            s.aspect_mode = new_am
+            s.portrait = (new_am != "landscape")
             s.seed_mode = new.seed_mode
             s.fixed_seed = new.fixed_seed
             s.job_timeout = new.job_timeout
@@ -766,6 +778,8 @@ class BatchRunner:
                         break
                     seed = random_seed(self.rng) if s.seed_mode == "random" else int(s.fixed_seed)
                     prefix = make_prefix(s.prefix, self.batch_id, index, group.title)
+                    amode = effective_aspect_mode(s)
+                    shot_portrait = bool(self.rng.choice((True, False))) if amode == "random" else (amode != "landscape")
                     api = build_prompt(
                         self.template,
                         action_text=group.tags,
@@ -774,7 +788,7 @@ class BatchRunner:
                         clear_clothing=s.clear_clothing_node and group.theme == "clothing",
                         fast_mode=bool(s.fast_mode),
                         super_fast=bool(s.super_fast),
-                        portrait=bool(s.portrait),
+                        portrait=shot_portrait,
                         lora_name=(s.lora_name or None),
                         lora_strength=float(s.lora_strength or 1.0),
                         lora_only=bool(s.lora_only),
@@ -795,6 +809,7 @@ class BatchRunner:
                             paths = [f"{i.get('subfolder')}/{i.get('filename')}".strip("/") for i in imgs]
                             self.emit({"kind": "job", "index": index, "shot": shot, "repeat": repeat,
                                        "group": group.title, "seed": seed, "prompt_id": pid,
+                                       "aspect_mode": amode, "portrait": shot_portrait,
                                        "images": paths})
                             rec = {
                                 "batch": self.batch_id,
@@ -805,6 +820,7 @@ class BatchRunner:
                                 "section": group.section,
                                 "theme": group.theme,
                                 "seed": seed,
+                                "orientation": "portrait" if shot_portrait else "landscape",
                                 "prompt_id": pid,
                                 "images": paths,
                                 "status": "ok",
@@ -814,7 +830,8 @@ class BatchRunner:
                             with self._lock:
                                 self.records.append(rec)
                             self._log({"group": group.title, "section": group.section, "theme": group.theme,
-                                       "seed": seed, "prompt_id": pid, "images": paths, "status": "ok",
+                                       "seed": seed, "orientation": "portrait" if shot_portrait else "landscape",
+                                       "prompt_id": pid, "images": paths, "status": "ok",
                                        "prefix": prefix, "attempt": attempt})
                             done_imgs += 1
                             self._done_imgs = done_imgs

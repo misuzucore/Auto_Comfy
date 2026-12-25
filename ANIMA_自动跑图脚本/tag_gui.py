@@ -721,16 +721,26 @@ class App:
 
         col_port = ttk.Frame(g2, style="Card.TFrame")
         col_port.grid(row=0, column=1, sticky="we")
-        self._il(ttk.Label(col_port, text="画幅方向", style="CardMuted.TLabel"), "lbl_aspect").pack(anchor="w", pady=(0, 4))
-        self.var_portrait = tk.BooleanVar(value=bool(self.cfg.get("portrait", self._tpl_portrait)))
+        port_head = ttk.Frame(col_port, style="Card.TFrame")
+        port_head.pack(fill="x", pady=(0, 4))
+        self._il(ttk.Label(port_head, text="画幅方向", style="CardMuted.TLabel"), "lbl_aspect").pack(side="left")
+        self.lbl_aspect_hint = ttk.Label(port_head, text="1024×1536", style="CardSmall.TLabel")
+        self.lbl_aspect_hint.pack(side="right")
+        init_aspect = str(self.cfg.get("aspect_mode", "") or "").strip().lower()
+        if init_aspect not in ("portrait", "landscape", "random"):
+            init_aspect = "portrait" if bool(self.cfg.get("portrait", self._tpl_portrait)) else "landscape"
+        self.var_aspect = tk.StringVar(value=init_aspect)
         self.seg_portrait = SegmentedControl(
-            col_port, self.var_portrait,
-            [("竖 1024×1536", True), ("横 1536×1024", False)],
-            command=lambda _v: self._note_pending(),
+            col_port, self.var_aspect,
+            [("竖图", "portrait"), ("横图", "landscape"), ("随机", "random")],
+            command=lambda _v: (self._note_pending(), self._update_aspect_hint()),
             min_width=180, palette=self.p,
         )
         self.seg_portrait.pack(fill="x")
         self._themed_widgets.append(self.seg_portrait)
+        self._iseg(self.seg_portrait, ["seg_aspect_port", "seg_aspect_land", "seg_aspect_rand"])
+        Tooltip(self.seg_portrait, "选择竖图 1024×1536、横图 1536×1024，或「随机」让每张成图随机抽取竖/横画幅")
+        self._update_aspect_hint()
 
         # 抽样方式（随机 / 顺序）+ 一键跑满动作 / 服饰 / 全部
         r_order = ttk.Frame(b1, style="Card.TFrame")
@@ -1953,10 +1963,7 @@ class App:
                 seg.set_labels([tr(L, k) for k in keys])
             except Exception:
                 pass
-        self.seg_portrait.set_labels([
-            self._t("seg_portrait", w=1024, h=1536),
-            self._t("seg_landscape", w=1536, h=1024),
-        ])
+        self._update_aspect_hint()
         self.sec_adv.set_title(self._t("sec_adv_title"))
         self.sec_batch.set_title(self._t("sec_batch_title"))
         self.sec_batch.set_subtitle(self._t("sec_batch_sub"))
@@ -2230,6 +2237,18 @@ class App:
             return filter_pool(self.groups, mode, inc_r18g, skip_expr)
         except Exception:
             return []
+
+    def _update_aspect_hint(self) -> None:
+        if not hasattr(self, "lbl_aspect_hint"):
+            return
+        am = (self.var_aspect.get() or "portrait").strip().lower()
+        if am == "random":
+            txt = self._t("aspect_hint_rand")
+        elif am == "landscape":
+            txt = "1536×1024"
+        else:
+            txt = "1024×1536"
+        self.lbl_aspect_hint.configure(text=txt)
 
     def _sync_share_quality_state(self) -> None:
         if not hasattr(self, "sp_share_qual"):
@@ -2944,7 +2963,9 @@ class App:
         cfg["mascot_enabled"] = bool(self.var_mascot.get())
         cfg["acrylic_enabled"] = bool(self.var_acrylic.get())
         cfg["modules"] = self._modules_state()
-        cfg["portrait"] = bool(self.var_portrait.get())
+        am = (self.var_aspect.get() or "portrait").strip().lower()
+        cfg["aspect_mode"] = am if am in ("portrait", "landscape", "random") else "portrait"
+        cfg["portrait"] = (cfg["aspect_mode"] != "landscape")
         cfg["theme"] = self.theme_name
         cfg["language"] = self.lang
         try:
@@ -3013,6 +3034,7 @@ class App:
             preview=bool(cfg["preview"]),
             modules=dict(cfg.get("modules") or {}),
             portrait=bool(cfg.get("portrait", True)),
+            aspect_mode=str(cfg.get("aspect_mode", "") or ""),
             lora_name=cfg.get("lora_name", ""),
             lora_strength=float(cfg.get("lora_strength") or 1.0),
             lora_only=bool(cfg.get("lora_only", True)),
@@ -3093,10 +3115,13 @@ class App:
             f"顺序 #{cfg.get('seq_start', 1)}~{cfg.get('seq_end') or '末'}"
             if cfg.get("order_mode") == "sequential" else "随机"
         )
+        aspect_info = {"portrait": "竖图", "landscape": "横图", "random": "画幅随机"}.get(
+            cfg.get("aspect_mode", "portrait"), "竖图" if cfg.get("portrait", True) else "横图"
+        )
         self._log(
             f"{'追加批次' if count_override else '开始'}：{count} 组 · {order_info} · 来源 {cfg['mode']} · "
             f"{'含' if cfg['include_r18g'] else '不含'} R18G · 每组 {cfg['min_images']}~{cfg['max_images']} 张"
-            f" · {'竖图' if cfg.get('portrait', True) else '横图'}"
+            f" · {aspect_info}"
             f" · 模块 {mods_on}"
             f"{' · LoRA ' + cfg['lora_name'] if cfg.get('lora_name') else ''}",
             "header",
@@ -3406,8 +3431,12 @@ class App:
             self._shot_started_at = time.time()
             self.progress.configure(value=ev["index"])
             self._refresh_topbar_metrics()
+            ori_tag = (
+                f" [{'竖' if ev.get('portrait', True) else '横'}]"
+                if ev.get("aspect_mode") == "random" else ""
+            )
             self._log(
-                f"　✓ 第 {ev['shot']}/{ev['repeat']} 张 seed={ev['seed']} → {', '.join(ev['images'][:2])}",
+                f"　✓ 第 {ev['shot']}/{ev['repeat']} 张{ori_tag} seed={ev['seed']} → {', '.join(ev['images'][:2])}",
                 "ok",
             )
         elif kind == "loras":
