@@ -146,7 +146,7 @@ Or click **Code → Download ZIP** on GitHub and extract anywhere.
 | Left-drag when zoomed in | Smooth panning with iOS rubber-band edge spring-back |
 | Double-click **Latest Preview** | **Spring reset to 100%** when zoomed; opens original file in OS viewer when at 100% |
 | Click `100%` / `xxx% ↺` pill | Quick toggle between 200% zoom and 100% fit |
-| Click / Double-click / Right-click gallery card | Click: animated preview · Double-click: open original · Right-click: copy Seed |
+| Click / Double-click / Right-click preview or gallery card | Click: animated preview · Double-click: open original · **Right-click context menu** (Open Image / Show in Explorer / Copy File via Windows `CF_HDROP` / Copy Path / Copy Seed / Delete) |
 | Click **`Delete`** or card **`Del`** | Sends to Recycle Bin (by default deletes `_Share_` copy only, keeping `output/` original) |
 | Topbar **`Hide Gallery` / `Show Gallery`** | Collapses or expands the dedicated right-hand gallery column |
 

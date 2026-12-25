@@ -21,6 +21,7 @@ import math
 import os
 from pathlib import Path
 import queue
+import subprocess
 import tempfile
 import threading
 import time
@@ -39,6 +40,116 @@ from ios_anim import (
 from tag_engine import ComfyClient, ComfyError
 from ui_theme import MONO_FONT, UI_FONT, get_dpi_scale, make_image_widget_opaque, set_widget_alpha
 from ui_widgets import GlassButton, GlassCard, Tooltip
+
+
+class _DROPFILES(ctypes.Structure):
+    _fields_ = [
+        ("pFiles", wintypes.DWORD),
+        ("pt", wintypes.POINT),
+        ("fNC", wintypes.BOOL),
+        ("fWide", wintypes.BOOL),
+    ]
+
+
+def copy_files_to_clipboard(paths: list[Path]) -> tuple[bool, str]:
+    """将本地文件以 Windows 原生 CF_HDROP 格式写入剪贴板（可直接 Ctrl+V 粘贴到资源管理器/微信/QQ）。"""
+    valid: list[str] = []
+    seen: set[str] = set()
+    for raw in paths or []:
+        try:
+            p = Path(raw).resolve()
+        except Exception:
+            p = Path(raw)
+        if p.is_file():
+            key = str(p).lower()
+            if key not in seen:
+                seen.add(key)
+                valid.append(str(p))
+    if not valid:
+        return False, "文件不存在"
+
+    try:
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+        kernel32.GlobalAlloc.restype = ctypes.c_void_p
+        kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
+        kernel32.GlobalLock.restype = ctypes.c_void_p
+        kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+        kernel32.GlobalUnlock.restype = wintypes.BOOL
+        kernel32.GlobalFree.argtypes = [ctypes.c_void_p]
+        kernel32.GlobalFree.restype = ctypes.c_void_p
+        user32.OpenClipboard.argtypes = [wintypes.HWND]
+        user32.OpenClipboard.restype = wintypes.BOOL
+        user32.EmptyClipboard.argtypes = []
+        user32.EmptyClipboard.restype = wintypes.BOOL
+        user32.SetClipboardData.argtypes = [wintypes.UINT, ctypes.c_void_p]
+        user32.SetClipboardData.restype = ctypes.c_void_p
+        user32.CloseClipboard.argtypes = []
+        user32.CloseClipboard.restype = wintypes.BOOL
+
+        df = _DROPFILES()
+        df.pFiles = ctypes.sizeof(_DROPFILES)
+        df.pt = wintypes.POINT(0, 0)
+        df.fNC = 0
+        df.fWide = 1  # UTF-16LE
+
+        file_bytes = ("\0".join(valid) + "\0\0").encode("utf-16-le")
+        total_size = ctypes.sizeof(_DROPFILES) + len(file_bytes)
+        GMEM_MOVEABLE_ZEROINIT = 0x0042
+        CF_HDROP = 15
+
+        hglobal = kernel32.GlobalAlloc(GMEM_MOVEABLE_ZEROINIT, total_size)
+        if not hglobal:
+            return False, "GlobalAlloc 失败"
+        ptr = kernel32.GlobalLock(hglobal)
+        if not ptr:
+            kernel32.GlobalFree(hglobal)
+            return False, "GlobalLock 失败"
+        try:
+            ctypes.memmove(ptr, ctypes.byref(df), ctypes.sizeof(_DROPFILES))
+            ctypes.memmove(ptr + ctypes.sizeof(_DROPFILES), file_bytes, len(file_bytes))
+        finally:
+            kernel32.GlobalUnlock(hglobal)
+
+        opened = False
+        for _ in range(5):
+            if user32.OpenClipboard(None):
+                opened = True
+                break
+            time.sleep(0.015)
+        if not opened:
+            kernel32.GlobalFree(hglobal)
+            return False, "剪贴板正被其它程序占用"
+        try:
+            user32.EmptyClipboard()
+            res = user32.SetClipboardData(CF_HDROP, hglobal)
+            if not res:
+                kernel32.GlobalFree(hglobal)
+                return False, "SetClipboardData 失败"
+            return True, ""
+        finally:
+            user32.CloseClipboard()
+    except Exception as exc:
+        return False, str(exc)
+
+
+def reveal_file_in_explorer(path: Path) -> tuple[bool, str]:
+    """在 Windows 资源管理器中打开文件所在目录并高亮选中该文件。"""
+    try:
+        p = Path(path).resolve()
+    except Exception:
+        p = Path(path)
+    if not p.exists():
+        return False, "文件不存在"
+    try:
+        if p.is_file():
+            subprocess.Popen(f'explorer.exe /select,"{p}"')  # noqa: S603
+        else:
+            os.startfile(str(p))  # noqa: S606
+        return True, ""
+    except Exception as exc:
+        return False, str(exc)
 
 
 class _SHFILEOPSTRUCTW(ctypes.Structure):
@@ -198,6 +309,7 @@ class GalleryPreviewPane:
         self._thumb_cache_dir = Path(tempfile.gettempdir()) / "auto_comfy_gallery_cache"
         self._thumb_cache_dir.mkdir(parents=True, exist_ok=True)
         self._seq_counter = 0
+        self._ctx_menu: tk.Menu | None = None
 
         # ==================== 1. Middle Pane Card: 最新出图（高清大图 + 丝滑过渡动画） ====================
         self.card = GlassCard(parent, title="最新出图", pad=(12, 9), radius=14, palette=palette)
@@ -251,6 +363,8 @@ class GalleryPreviewPane:
             on_zoom_change=self._on_viewport_zoom_change,
             on_double_click_open=self.open_current_image,
         )
+        self.viewport.bind("<Button-3>", lambda e: self._show_context_menu(e, self._current_item))
+        self.preview_well.bind("<Button-3>", lambda e: self._show_context_menu(e, self._current_item))
 
         # Placeholder label (shown when no image or preview disabled)
         self.lbl_placeholder = tk.Label(
@@ -260,12 +374,14 @@ class GalleryPreviewPane:
         )
         self.lbl_placeholder.pack(fill="both", expand=True)
         self.lbl_placeholder.bind("<Double-Button-1>", lambda _e: self.open_current_image())
+        self.lbl_placeholder.bind("<Button-3>", lambda e: self._show_context_menu(e, self._current_item))
 
         # Fallback dual preview slots (only used if native GDI+ is unavailable)
         self._prev_slots: list[tk.Label] = []
         for _ in range(2):
             sl = tk.Label(self.preview_well, text="", bd=0, highlightthickness=0, anchor="center", cursor="hand2")
             sl.bind("<Double-Button-1>", lambda _e: self.open_current_image())
+            sl.bind("<Button-3>", lambda e: self._show_context_menu(e, self._current_item))
             self._prev_slots.append(sl)
         # Backward-compatible attribute alias for external tests
         self.lbl_preview = self.lbl_placeholder
@@ -292,7 +408,7 @@ class GalleryPreviewPane:
 
         self.lbl_gal_hint = ttk.Label(
             self.gallery_card.body,
-            text="单击预览 · 双击开原图 · 右键复制 Seed · 点「删」一键删图",
+            text="单击预览 · 双击开原图 · 右键菜单（打开位置/复制文件/Seed）· 点「删」删图",
             style="CardSmall.TLabel",
             anchor="w", justify="left", wraplength=480,
         )
@@ -776,17 +892,16 @@ class GalleryPreviewPane:
             self._current_item = x
             self.open_current_image()
 
-        def _rcopy(_e, x=it):
-            self._current_item = x
-            self._copy_current_seed()
+        def _rmenu(e, x=it):
+            return self._show_context_menu(e, x)
 
-        for w in (card, img_l, tit_l, seed_l):
+        for w in (card, img_l, meta_row, tit_l, seed_l):
             w.bind("<Enter>", _enter)
             w.bind("<Leave>", _leave)
             w.bind("<Button-1>", _pick)
             w.bind("<Double-Button-1>", _open)
-            w.bind("<Button-3>", _rcopy)
-        Tooltip(card, f"{it['group']}\nSeed: {it['seed']}\n单击大图预览 · 双击打开原图 · 右键复制 Seed · 点「删」一键删龟图")
+            w.bind("<Button-3>", _rmenu)
+        Tooltip(card, f"{it['group']}\nSeed: {it['seed']}\n单击大图预览 · 双击打开原图 · 右键菜单（打开位置/复制文件/Seed）· 点「删」一键删龟图")
 
         entry = (it, card, img_l, meta_row, tit_l, seed_l, del_l)
         self._card_map[id(it)] = entry
@@ -1203,17 +1318,190 @@ class GalleryPreviewPane:
 
         return {"deleted": deleted_labels, "kept_output": not del_output, "errors": errors}
 
-    # ================================================================ Seed / Open / History
-    def _copy_current_seed(self) -> None:
-        if not self._current_item or self._current_item.get("seed") in ("", "—"):
+    # ================================================================ Seed / Open / Context Menu / History
+    def _resolve_item_files(self, item: dict) -> tuple[list[Path], list[Path], Path | None]:
+        """解析该图片在磁盘上真实存在的 (output 原图列表, _Share_ 副本列表, 临时缓存文件)。"""
+        out_paths = [Path(p) for p in (item.get("output_paths") or []) if Path(p).is_file()]
+        shr_paths = [Path(p) for p in (item.get("shared_paths") or []) if Path(p).is_file()]
+        if not out_paths and not shr_paths and item.get("raw_outputs"):
+            out_dir = self._cached_output_dir
+            if out_dir is None:
+                manual = (self.get_output_dir() or "").strip()
+                if manual and Path(manual).is_dir():
+                    out_dir = Path(manual)
+                    self._cached_output_dir = out_dir
+            if out_dir is None:
+                try:
+                    out_dir = self._resolve_output_dir(ComfyClient(self.get_server_url(), timeout=1.5), manual_dir="")
+                except Exception:
+                    out_dir = None
+            if out_dir is not None:
+                cs, co = classify_output_paths(item["raw_outputs"], out_dir)
+                item["shared_paths"] = cs
+                item["output_paths"] = co
+                out_paths = [p for p in co if p.is_file()]
+                shr_paths = [p for p in cs if p.is_file()]
+        cache_p = Path(item["path"]) if item.get("path") and Path(item["path"]).is_file() else None
+        return out_paths, shr_paths, cache_p
+
+    def _open_item_file(self, item: dict, path: Path | None = None) -> None:
+        target = path
+        if target is None:
+            o_paths, s_paths, cache_p = self._resolve_item_files(item)
+            target = (o_paths[0] if o_paths else (s_paths[0] if s_paths else cache_p))
+        if target and Path(target).is_file():
+            try:
+                os.startfile(str(target))  # noqa: S606
+            except Exception as exc:
+                self.on_log(f"打开图片失败：{exc}", "err")
+        else:
+            self.on_log("找不到本地图片文件", "warn")
+
+    def _reveal_item_file(self, path: Path | None) -> None:
+        if path is None:
+            self.on_log("未找到该图片的本地文件位置", "warn")
             return
-        s = str(self._current_item["seed"])
+        ok, err = reveal_file_in_explorer(path)
+        if ok:
+            self.on_log(f"已在资源管理器中定位：{path.name}", "muted")
+        else:
+            self.on_log(f"打开文件位置失败：{err}", "err")
+
+    def _copy_item_file(self, path: Path | None, label: str = "") -> None:
+        if path is None:
+            self.on_log("未找到可复制的本地图片文件", "warn")
+            return
+        ok, err = copy_files_to_clipboard([path])
+        if ok:
+            tag = f"（{label}）" if label else ""
+            self.on_log(f"✓ 已复制文件到剪贴板{tag}：{path.name}（可直接 Ctrl+V 粘贴）", "ok")
+        else:
+            self.on_log(f"复制文件失败：{err}", "err")
+
+    def _copy_item_path(self, path: Path | None) -> None:
+        if path is None:
+            return
+        try:
+            s = str(path.resolve())
+            self.card.clipboard_clear()
+            self.card.clipboard_append(s)
+            self.on_log(f"已复制路径：{s}", "muted")
+        except Exception:
+            pass
+
+    def _copy_item_seed(self, item: dict) -> None:
+        s = str(item.get("seed") or "")
+        if not s or s == "—":
+            return
         try:
             self.card.clipboard_clear()
             self.card.clipboard_append(s)
             self.on_log(f"已复制 Seed：{s}", "muted")
         except Exception:
             pass
+
+    def _show_context_menu(self, event, item: dict | None) -> str:
+        """在「最新出图」或「画廊」卡片上弹出右键菜单（打开文件位置 / 复制文件 / 复制路径 / Seed / 删除）。"""
+        if item is None:
+            return "break"
+        if self._ctx_menu is not None:
+            try:
+                self._ctx_menu.destroy()
+            except Exception:
+                pass
+            self._ctx_menu = None
+
+        p = self.p
+        L = self.lang
+        menu = tk.Menu(
+            self.card,
+            tearoff=0,
+            bg=p["surface"],
+            fg=p["fg"],
+            activebackground=p["accent"],
+            activeforeground=p["accent_fg"],
+            disabledforeground=p["subtle"],
+            bd=1,
+            relief="flat",
+            font=(UI_FONT, 9),
+        )
+
+        o_paths, s_paths, cache_p = self._resolve_item_files(item)
+        orig_p = o_paths[0] if o_paths else None
+        share_p = s_paths[0] if s_paths else None
+        primary_p = orig_p or share_p or cache_p
+
+        menu.add_command(
+            label=tr(L, "ctx_open_img"),
+            command=lambda x=item, tp=primary_p: self._open_item_file(x, tp),
+            state="normal" if primary_p else "disabled",
+        )
+        if orig_p and share_p:
+            menu.add_command(
+                label=tr(L, "ctx_reveal_orig"),
+                command=lambda tp=orig_p: self._reveal_item_file(tp),
+            )
+            menu.add_command(
+                label=tr(L, "ctx_reveal_share"),
+                command=lambda tp=share_p: self._reveal_item_file(tp),
+            )
+        else:
+            menu.add_command(
+                label=tr(L, "ctx_reveal"),
+                command=lambda tp=primary_p: self._reveal_item_file(tp),
+                state="normal" if primary_p else "disabled",
+            )
+
+        menu.add_separator()
+
+        if orig_p and share_p:
+            menu.add_command(
+                label=tr(L, "ctx_copy_share_file"),
+                command=lambda tp=share_p: self._copy_item_file(tp, "_Share_"),
+            )
+            menu.add_command(
+                label=tr(L, "ctx_copy_orig_file"),
+                command=lambda tp=orig_p: self._copy_item_file(tp, "output"),
+            )
+        else:
+            menu.add_command(
+                label=tr(L, "ctx_copy_file"),
+                command=lambda tp=primary_p: self._copy_item_file(tp),
+                state="normal" if primary_p else "disabled",
+            )
+
+        menu.add_command(
+            label=tr(L, "ctx_copy_path"),
+            command=lambda tp=primary_p: self._copy_item_path(tp),
+            state="normal" if primary_p else "disabled",
+        )
+        has_seed = bool(item.get("seed")) and str(item.get("seed")) != "—"
+        menu.add_command(
+            label=tr(L, "ctx_copy_seed"),
+            command=lambda x=item: self._copy_item_seed(x),
+            state="normal" if has_seed else "disabled",
+        )
+
+        menu.add_separator()
+        menu.add_command(
+            label=tr(L, "ctx_delete"),
+            command=lambda x=item: self.delete_item(x),
+        )
+
+        self._ctx_menu = menu
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            try:
+                menu.grab_release()
+            except Exception:
+                pass
+        return "break"
+
+    def _copy_current_seed(self) -> None:
+        if not self._current_item:
+            return
+        self._copy_item_seed(self._current_item)
 
     def open_current_image(self) -> None:
         target = None
